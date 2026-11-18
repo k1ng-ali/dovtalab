@@ -2,6 +2,7 @@ import {defineStore} from "pinia";
 import * as api from "./api";
 import type {AuthStatus, AuthTokensResponse, SuperUser} from "@/features/auth/types.ts";
 import i18n from '@/shared/i18n'
+import { resetGoogleSession } from './composables/useGoogleLogin.ts'
 
 const { t } = i18n.global
 
@@ -100,6 +101,18 @@ export const useAuthStore = defineStore("auth", {
             }
         },
 
+        // --- Google Sign-In (ID-токен) ---
+        async loginWithGoogle(idToken: string) {
+            this.startLoading()
+            try {
+                const { data } = await api.googleLogin({ id_token: idToken, ...this.guestMerge() })
+                this.applyTokens(data)
+            } catch (e) {
+                this.setError(e)
+                throw e
+            }
+        },
+
         // --- Гостевой режим ---
         async loginAsGuest() {
             const { data } = await api.guestLogin()
@@ -128,6 +141,7 @@ export const useAuthStore = defineStore("auth", {
                 this.status = 'idle'
                 this.error = null
                 localStorage.removeItem('access_token')
+                void resetGoogleSession()
             }
         },
 

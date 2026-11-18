@@ -145,6 +145,8 @@ export default {
     featureDuels: 'Duels',
     featureRating: 'Ranking',
     telegramLogin: 'Sign in with Telegram',
+    googleLogin: 'Sign in with Google',
+    googleUnavailable: 'Google sign-in is unavailable right now',
     connecting: 'Connecting...',
     openMiniApp: 'Open in Telegram',
     or: 'or',
@@ -174,7 +176,7 @@ export default {
   guest: {
     badge: 'Guest',
     bannerTitle: 'You are in guest mode',
-    bannerDesc: 'Sign in with Telegram to join the ranking, play duels and keep your progress',
+    bannerDesc: 'Sign in with Telegram or Google to join the ranking, play duels and keep your progress',
     signIn: 'Sign in',
   },
 

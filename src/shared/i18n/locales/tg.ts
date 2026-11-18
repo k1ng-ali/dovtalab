@@ -145,6 +145,8 @@ export default {
     featureDuels: 'Дуэлҳо',
     featureRating: 'Рейтинг',
     telegramLogin: 'Ворид шудан бо Telegram',
+    googleLogin: 'Ворид шудан бо Google',
+    googleUnavailable: 'Ворид шудан бо Google ҳоло дастрас нест',
     connecting: 'Пайвастшавӣ...',
     openMiniApp: 'Кушодан дар Telegram',
     or: 'ё',
@@ -174,7 +176,7 @@ export default {
   guest: {
     badge: 'Меҳмон',
     bannerTitle: 'Шумо дар реҷаи меҳмон ҳастед',
-    bannerDesc: 'Тавассути Telegram ворид шавед, то ба рейтинг дароед, дуэл бозӣ кунед ва пешрафтро гум накунед',
+    bannerDesc: 'Тавассути Telegram ё Google ворид шавед, то ба рейтинг дароед, дуэл бозӣ кунед ва пешрафтро гум накунед',
     signIn: 'Ворид шудан',
   },
 

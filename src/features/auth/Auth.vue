@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import TelegramLoginButton from "@/features/auth/TelegramLoginButton.vue";
+import GoogleLoginButton from "@/features/auth/GoogleLoginButton.vue";
+import { isGoogleAuthEnabled } from "@/features/auth/composables/useGoogleLogin.ts";
 import { useRoute, useRouter } from 'vue-router'
 import {computed, onMounted, reactive, ref} from "vue";
 import type {SuperUser} from "./types.ts"
@@ -34,6 +36,8 @@ const afterLogin = () => {
 // Гостевой режим — только в браузере и приложении; в Telegram Mini App вход автоматический
 const { isTelegramEnv } = useTelegramEnv()
 const canUseGuest = computed(() => !props.prompt && !isTelegramEnv)
+// Google — в браузере и приложении; во встроенном браузере Telegram Google вход блокирует
+const canUseGoogle = isGoogleAuthEnabled && !isTelegramEnv
 const isGuestStarting = ref(false)
 
 const continueAsGuest = async () => {
@@ -142,12 +146,18 @@ onMounted(async () =>{
       </div>
 
       <Transition name="slide" mode="out-in">
-        <!-- 1. Вход через Telegram -->
+        <!-- 1. Вход через Telegram / Google -->
         <div v-if="!isAccessMode" key="main" class="card">
           <TelegramLoginButton
               class="auth__tg"
               :label="$t('auth.telegramLogin')"
               :loading-text="$t('auth.connecting')"
+              @success="onSuccess"
+          />
+
+          <GoogleLoginButton
+              v-if="canUseGoogle"
+              :label="$t('auth.googleLogin')"
               @success="onSuccess"
           />
 

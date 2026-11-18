@@ -145,6 +145,8 @@ export default {
     featureDuels: 'Дуэли',
     featureRating: 'Рейтинг',
     telegramLogin: 'Войти через Telegram',
+    googleLogin: 'Войти через Google',
+    googleUnavailable: 'Вход через Google сейчас недоступен',
     connecting: 'Подключение...',
     openMiniApp: 'Открыть в Telegram',
     or: 'или',
@@ -174,7 +176,7 @@ export default {
   guest: {
     badge: 'Гость',
     bannerTitle: 'Вы в гостевом режиме',
-    bannerDesc: 'Войдите через Telegram, чтобы попасть в рейтинг, играть дуэли и не потерять прогресс',
+    bannerDesc: 'Войдите через Telegram или Google, чтобы попасть в рейтинг, играть дуэли и не потерять прогресс',
     signIn: 'Войти',
   },
 

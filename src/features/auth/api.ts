@@ -41,3 +41,7 @@ export const accessCode = (data: { access_code: string }) =>
 // Telegram Native Login (idToken JWT)
 export const nativeLogin = (data: { id_token: string } & GuestMerge) =>
     http.post<AuthTokensResponse>('/auth/telegram/native', data)
+
+// Google Sign-In (ID-токен): веб — Google Identity Services, Android — Credential Manager
+export const googleLogin = (data: { id_token: string } & GuestMerge) =>
+    http.post<AuthTokensResponse>('/auth/google', data)
