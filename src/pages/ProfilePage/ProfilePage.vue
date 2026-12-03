@@ -8,6 +8,7 @@ import {Capacitor, SystemBars, SystemBarsStyle} from "@capacitor/core";
 import { useI18n } from 'vue-i18n'
 import PassportModal from '@/features/passport/PassportModal.vue'
 import GuestBanner from '@/features/auth/GuestBanner.vue'
+import LinkedAccounts from '@/features/accountLink/components/LinkedAccounts.vue'
 import { useAuthStore } from '@/features/auth/store.ts'
 import LogoutIcon from '@iconify-vue/solar/logout-2-linear'
 import PassportIcon from '@iconify-vue/solar/passport-linear'
@@ -202,6 +203,9 @@ const avatarError = ref(false)
           </b>
         </div>
       </div>
+
+      <!-- ── Способы входа: привязка Telegram / Google ── -->
+      <LinkedAccounts v-if="!authStore.isGuest" />
 
       <!-- ── Настройки ── -->
       <div class="ui-section-head">

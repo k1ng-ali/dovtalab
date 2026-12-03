@@ -10,11 +10,13 @@ import { useGoogleLogin } from './composables/useGoogleLogin.ts'
 // Веб — официальная кнопка Google Identity Services (свою кнопку для ID-токена Google не даёт сделать).
 // Android — своя кнопка, по нажатию системное окно выбора аккаунта (Credential Manager).
 
-defineProps<{ label?: string }>()
+// credentialOnly — не входить, а отдать ID-токен (привязка Google, повторный вход перед удалением аккаунта)
+const props = defineProps<{ label?: string; credentialOnly?: boolean; busy?: boolean }>()
 
 const emit = defineEmits<{
   success: []
   error: [message: string]
+  credential: [idToken: string]
 }>()
 
 const { t, locale } = useI18n()
@@ -28,10 +30,15 @@ const webFailed = ref(false)
 const hostEl = ref<HTMLElement | null>(null)
 const gisEl = ref<HTMLElement | null>(null)
 
-const isLoading = computed(() => isSigningIn.value || authStore.status === 'loading')
+const isLoading = computed(() =>
+  isSigningIn.value || props.busy || (!props.credentialOnly && authStore.status === 'loading'))
 
 // ── Actions ──
 async function signIn(idToken: string) {
+  if (props.credentialOnly) {
+    emit('credential', idToken)
+    return
+  }
   isSigningIn.value = true
   try {
     await authStore.loginWithGoogle(idToken)
