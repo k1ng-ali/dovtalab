@@ -353,6 +353,11 @@ Sitemap: ${SITE}/sitemap.xml
 async function main() {
     await write('robots.txt', robots())
 
+    // Публичные страницы приложения отдаём с кодом 200, а не через 404.html:
+    // /delete-account — ссылка на удаление аккаунта в Google Play, её проверяют автоматически
+    const shell = await readFile(path.join(DIST, 'index.html'), 'utf8')
+    for (const page of ['privacy', 'delete-account']) await write(`${page}.html`, shell)
+
     let quizzes = []
     try {
         quizzes = await fetchDetails(await fetchQuizzes())

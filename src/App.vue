@@ -25,7 +25,7 @@ const route = useRoute()
 
 // Публичные страницы (meta.public, напр. /privacy) показываются без авторизации и без сплэша.
 // До первой навигации route.matched пуст — тогда смотрим на путь из адресной строки.
-const PUBLIC_PATHS = ['/privacy']
+const PUBLIC_PATHS = ['/privacy', '/delete-account']
 const isPublicRoute = computed(() =>
   route.matched.length
     ? route.meta.public === true

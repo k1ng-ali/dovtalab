@@ -11,6 +11,7 @@ import GuestBanner from '@/features/auth/GuestBanner.vue'
 import LinkedAccounts from '@/features/accountLink/components/LinkedAccounts.vue'
 import { useAuthStore } from '@/features/auth/store.ts'
 import LogoutIcon from '@iconify-vue/solar/logout-2-linear'
+import TrashIcon from '@iconify-vue/solar/trash-bin-trash-linear'
 import PassportIcon from '@iconify-vue/solar/passport-linear'
 import ClassesIcon from '@iconify-vue/solar/square-academic-cap-linear'
 import TimerIcon from '@iconify-vue/solar/stopwatch-linear'
@@ -253,6 +254,14 @@ const avatarError = ref(false)
         <button type="button" class="ui-row link link--danger" @click="logOut">
           <span class="ui-tile-icon link__icon"><LogoutIcon /></span>
           <span class="link__text"><b>{{ t('profile.logout') }}</b></span>
+        </button>
+
+        <button v-if="!authStore.isGuest" type="button" class="ui-row link link--danger" @click="router.push('/delete-account')">
+          <span class="ui-tile-icon link__icon"><TrashIcon /></span>
+          <span class="link__text">
+            <b>{{ t('deleteAccount.profileLink') }}</b>
+            <span>{{ t('deleteAccount.profileLinkDesc') }}</span>
+          </span>
         </button>
       </div>
     </template>

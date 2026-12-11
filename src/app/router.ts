@@ -8,6 +8,7 @@ const LeaguePage = () => import("@/pages/LeaguePage/LeaguePage.vue");
 const DailyChallengePage = () => import("@/pages/DailyChallenge/DailyChallengePage.vue");
 const DuelsPage = () => import("@/pages/DuelsPage/DuelsPage.vue");
 const PrivacyPage = () => import("@/pages/PrivacyPage/PrivacyPage.vue");
+const DeleteAccountPage = () => import("@/pages/DeleteAccountPage/DeleteAccountPage.vue");
 const ClassesPage = () => import("@/pages/ClassesPage/ClassesPage.vue");
 const AssignmentPage = () => import("@/pages/AssignmentPage/AssignmentPage.vue");
 const ConnectPage = () => import("@/pages/ConnectPage/ConnectPage.vue");
@@ -36,6 +37,8 @@ const router = createRouter({
         {path: '/connections', component: ConnectionsPage, meta: {members: true}},
         // Публичная страница — доступна без авторизации (meta.public)
         {path: '/privacy', component: PrivacyPage, meta: {public: true}},
+        // Удаление аккаунта — ссылка для Google Play, открывается и без входа
+        {path: '/delete-account', component: DeleteAccountPage, meta: {public: true}},
     ]
 })
 

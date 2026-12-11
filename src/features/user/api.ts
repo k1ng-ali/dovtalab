@@ -13,3 +13,7 @@ export const config = () =>
 export const updateConfig = (data: Partial<Config>) =>
     http.patch('/users/config', data)
 
+
+/** Удаление аккаунта владельцем — сразу и безвозвратно; сервер сбрасывает refresh-куку */
+export const deleteAccount = () =>
+    http.delete('/users/me')
