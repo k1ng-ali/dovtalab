@@ -4,12 +4,14 @@
  * пустой #app и экран входа. Поэтому публичная часть генерируется в статический HTML:
  *
  *   dist/tests/index.html              — каталог тестов (индексируется)
- *   dist/tests/<код>/index.html        — страница теста: описание, примеры вопросов, «Пройти тест»
+ *   dist/tests/<код>/index.html        — страница теста: описание, список всех вопросов, «Пройти тест»
+ *   dist/tests/<код>/<id>/index.html   — страница вопроса: условие, варианты, правильный ответ, разбор
+ *                                        (одна на вопрос: повторы между тестами склеиваются, см. markDuplicates)
  *   dist/quiz/<КОД>.html               — та же SPA, но с title/OG теста: ссылка отвечает 200
  *                                        и даёт превью в Telegram; canonical → /tests/<код>/
  *   dist/sitemap.xml, dist/robots.txt
  *
- * Данные — публичный API бэкенда (GET /public/quizzes, /public/quizzes/{hash}).
+ * Данные — публичный API бэкенда (GET /public/quizzes, /public/quizzes/{hash}, /public/quizzes/{hash}/questions).
  * API недоступен — сборка не падает: пишутся только robots.txt и sitemap без тестов.
  *
  *   SEO_API_URL  (по умолчанию https://api.dovtalab.app/api/v1)
@@ -17,7 +19,7 @@
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = path.join(ROOT, 'dist')
@@ -27,6 +29,8 @@ const PAGE_SIZE = 500
 const MAX_QUIZZES = 5000
 const CONCURRENCY = 8
 const RELATED = 6
+// В одном sitemap — не больше 50 000 адресов; больше — делим и пишем индекс sitemap.xml
+const SITEMAP_LIMIT = 45000
 const BANNER = `${SITE}/dovtalab-banner.png`
 const TELEGRAM_APP = 'https://t.me/Dovtalabbot/dovtalab_app'
 
@@ -45,6 +49,10 @@ const clip = (s, n) => {
 export const slugOf = (hash) => hash.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
 const testsUrl = (q) => `${SITE}/tests/${slugOf(q.hash_code)}/`
+const questionPath = (q, item) => `/tests/${slugOf(q.hash_code)}/${item.id}/`
+const questionUrl = (q, item) => `${SITE}${questionPath(q, item)}`
+// Дубль своей страницы не имеет — ссылки ведут на страницу главного вопроса
+const pagePath = (q, item) => (item.home ? questionPath(item.home.q, item.home.item) : questionPath(q, item))
 // Хеш без кодирования: «+» в пути — обычный символ, и так совпадает с файлом quiz/<КОД>.html
 const startUrl = (q) => `/quiz/${q.hash_code}?guest=1`
 
@@ -115,6 +123,100 @@ async function fetchDetails(quizzes) {
     })
 }
 
+/** Все опубликованные вопросы теста с ответами; API без этого метода или ошибка — пустой список. */
+async function fetchQuestions(q) {
+    try {
+        return await getJson(`${API}/public/quizzes/${encodeURIComponent(q.hash_code)}/questions`)
+    } catch (e) {
+        console.warn(`[seo] ${q.hash_code}: вопросы не получены (${e.message}) — без страниц вопросов`)
+        return []
+    }
+}
+
+// ─── Язык ─────────────────────────────────────────────────────────────────────
+// Тесты в основном на таджикском: язык страницы — по буквам, которых нет в русском
+
+const TG_LETTERS = /[ҳқғҷӯӣҲҚҒҶӮӢ]/
+const langOf = (...texts) => (TG_LETTERS.test(texts.join(' ')) ? 'tg' : 'ru')
+
+const L = {
+    ru: {
+        tests: 'Тесты', allTests: 'Все тесты', app: 'Приложение', catalog: 'Каталог тестов',
+        privacy: 'Политика конфиденциальности', telegram: 'Dovtalab в Telegram',
+        question: 'Вопрос', of: 'из', answer: 'ответ', correct: 'Правильный ответ', correctMany: 'Правильные ответы',
+        pairs: 'Правильные соответствия', explanation: 'Пояснение', start: 'Пройти тест',
+        prev: 'Предыдущий вопрос', next: 'Следующий вопрос', allQuestions: 'Все вопросы теста',
+        fromTest: 'Вопрос из теста', alsoIn: 'также встречается в', questionsTitle: 'Вопросы теста', free: 'Бесплатно', openTelegram: 'Открыть в Telegram',
+        startNote: 'Проверьте себя: в тесте вопросы идут без подсказок, а результат и ошибки сохраняются.',
+    },
+    tg: {
+        tests: 'Тестҳо', allTests: 'Ҳамаи тестҳо', app: 'Барнома', catalog: 'Каталоги тестҳо',
+        privacy: 'Сиёсати махфият', telegram: 'Dovtalab дар Telegram',
+        question: 'Савол', of: 'аз', answer: 'ҷавоб', correct: 'Ҷавоби дуруст', correctMany: 'Ҷавобҳои дуруст',
+        pairs: 'Мувофиқатҳои дуруст', explanation: 'Шарҳ', start: 'Супоридани тест',
+        prev: 'Саволи қаблӣ', next: 'Саволи навбатӣ', allQuestions: 'Ҳамаи саволҳои тест',
+        fromTest: 'Савол аз тести', alsoIn: 'инчунин дар', questionsTitle: 'Саволҳои тест', free: 'Ройгон', openTelegram: 'Кушодан дар Telegram',
+        startNote: 'Худро санҷед: дар тест саволҳо бе ишора мебошанд, натиҷа ва хатоҳо нигоҳ дошта мешаванд.',
+    },
+}
+
+// ─── Дубли ────────────────────────────────────────────────────────────────────
+// Один и тот же вопрос часто повторяется в тестах разных лет (ММТ 2025 и 2026). Для поиска это одна
+// страница «вопрос — ответ»: дубль = тот же текст и тот же правильный ответ (неверные варианты не важны).
+// Замер на проде (12.2026): 879 из 11 467 вопросов. Эмбеддинги не используем: в них нет вариантов
+// ответа, и разные вопросы с одной формулировкой («Растании сӯзанбарг.» → коҷ / тис) склеились бы.
+
+/** Регистр, ё/е, пунктуация и пробелы не различают вопросы. */
+export const normText = (text) => String(text ?? '').toLowerCase().replace(/ё/g, 'е')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+
+/** Ключ дубля: тип, текст и правильный ответ; без ответа — null (такой вопрос не склеиваем). */
+export function duplicateKey(item) {
+    let answer
+    if (item.options?.length) answer = item.options.filter((o) => o.correct).map((o) => normText(o.text)).sort()
+    else if (item.pairs?.length) answer = item.pairs.map((p) => `${normText(p.left)}=${normText(p.right)}`).sort()
+    else answer = (item.answers ?? []).map(normText).sort()
+    answer = answer.filter(Boolean)
+    const text = normText(item.text)
+    return text && answer.length ? `${item.type}|${text}|${answer.join(';')}` : null
+}
+
+/**
+ * Помечает дубли: item.home = { q, item } — главный вопрос, у которого есть страница;
+ * у главного item.alsoIn — другие тесты с этим вопросом. Главный — первый по порядку:
+ * тесты приходят популярными первыми, внутри теста — по порядку вопросов.
+ * Возвращает число склеенных вопросов.
+ */
+export function markDuplicates(quizzes, questionsByQuiz) {
+    const first = new Map()
+    let merged = 0
+    for (const q of quizzes) {
+        for (const item of questionsByQuiz.get(q.hash_code) ?? []) {
+            const key = duplicateKey(item)
+            if (!key) continue
+            const home = first.get(key)
+            if (!home) {
+                first.set(key, { q, item })
+                continue
+            }
+            item.home = home
+            merged++
+            if (home.q.hash_code !== q.hash_code) {
+                home.item.alsoIn ??= []
+                if (!home.item.alsoIn.some((x) => x.hash_code === q.hash_code)) home.item.alsoIn.push(q)
+            }
+        }
+    }
+    return merged
+}
+
+/** Текст правильного ответа одной строкой — для title/description и разметки. */
+function answerText(item) {
+    if (item.options?.length) return item.options.filter((o) => o.correct).map((o) => o.text).join('; ')
+    if (item.pairs?.length) return item.pairs.map((p) => `${p.left} — ${p.right}`).join('; ')
+    return (item.answers ?? []).join(' / ')
+}
+
 // ─── Оформление статических страниц ───────────────────────────────────────────
 
 const CSS = `
@@ -159,12 +261,30 @@ border:1px solid var(--line);text-decoration:none}
 .search{width:100%;min-height:48px;margin:0 0 16px;padding:0 18px;border-radius:999px;border:1px solid var(--line);
 background:var(--card);color:var(--ink);font:inherit}
 .foot{margin:32px 0 8px;font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:16px}
+.ctx{margin:0 0 18px;padding:14px 16px;border-radius:16px;background:rgba(35,73,112,.06);color:var(--ink2);white-space:pre-line}
+.ctx b{display:block;margin-bottom:4px;color:var(--ink)}
+.qimg{display:block;max-width:100%;height:auto;margin:0 0 16px;border-radius:16px}
+.qtext{white-space:pre-line}
+.opts{margin:0 0 18px;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+.opts li{padding:12px 14px;border-radius:14px;border:1px solid var(--line);color:var(--ink2)}
+.opts li.ok{border-color:var(--teal);background:rgba(31,158,143,.10);color:var(--ink);font-weight:600}
+.opts li.ok::before{content:"✓ ";color:var(--teal)}
+.opts small{display:block;margin-top:4px;font-weight:400;color:var(--muted)}
+.answer{margin:0 0 20px;padding:14px 16px;border-radius:16px;border-left:4px solid var(--teal);background:rgba(31,158,143,.08)}
+.answer b{display:block;margin-bottom:2px;font-size:13px;color:var(--teal);text-transform:uppercase;letter-spacing:.4px}
+.pager{display:flex;justify-content:space-between;gap:12px;margin-top:20px;font-size:14px;font-weight:600}
+.pager a{text-decoration:none;color:var(--teal)}
+.qlist{margin:0;padding-left:24px;color:var(--ink2)}
+.qlist li{margin:0 0 8px}
+.qlist a{text-decoration:none}
+.qlist a:hover{color:var(--teal)}
 @media (max-width:480px){.card{padding:18px;border-radius:20px}.btn{flex:1}}
 `
 
-function layout({ title, description, canonical, body, ld = [], noindex = false }) {
+function layout({ title, description, canonical, body, ld = [], noindex = false, lang = 'ru' }) {
+    const t = L[lang] ?? L.ru
     return `<!doctype html>
-<html lang="ru">
+<html lang="${lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -180,7 +300,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : ''}
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${esc(canonical)}">
 <meta property="og:image" content="${BANNER}">
-<meta property="og:locale" content="ru_RU">
+<meta property="og:locale" content="${lang === 'tg' ? 'tg_TJ' : 'ru_RU'}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${esc(title)}">
 <meta name="twitter:description" content="${esc(description)}">
@@ -192,16 +312,16 @@ ${ld.map(jsonLd).join('\n')}
 <div class="wrap">
 <header class="top">
   <a class="brand" href="/"><img src="/Dovtalab-logo.png" alt="" width="32" height="32">Dovtalab</a>
-  <nav class="nav"><a href="/tests/">Все тесты</a><a href="/">Приложение</a></nav>
+  <nav class="nav"><a href="/tests/">${t.allTests}</a><a href="/">${t.app}</a></nav>
 </header>
 <main>
 ${body}
 </main>
 <footer class="foot">
   <span>© Dovtalab</span>
-  <a href="/tests/">Каталог тестов</a>
-  <a href="/privacy">Политика конфиденциальности</a>
-  <a href="${TELEGRAM_APP}" rel="noopener">Dovtalab в Telegram</a>
+  <a href="/tests/">${t.catalog}</a>
+  <a href="/privacy">${t.privacy}</a>
+  <a href="${TELEGRAM_APP}" rel="noopener">${t.telegram}</a>
 </footer>
 </div>
 </body>
@@ -209,47 +329,65 @@ ${body}
 `
 }
 
-function tile(q) {
+function tile(q, lang = 'ru') {
     return `<li><a class="tile" href="/tests/${slugOf(q.hash_code)}/">
   <b>${esc(q.title)}</b>
-  <span>${questionsLabel(q.questions_count)} · ${attemptsLabel(q.attempts_count)}</span>
+  <span>${lang === 'tg' ? `${q.questions_count} савол · ${q.attempts_count} маротиба` : `${questionsLabel(q.questions_count)} · ${attemptsLabel(q.attempts_count)}`}</span>
   ${q.description ? `<p>${esc(clip(q.description, 140))}</p>` : ''}
 </a></li>`
 }
 
-function quizPage(q, related) {
+const qLabel = (lang, n) => (lang === 'tg' ? `${n} савол` : questionsLabel(n))
+const aLabel = (lang, n) => (lang === 'tg' ? `${n} маротиба супорида шуд` : attemptsLabel(n))
+
+/** Язык теста — по названию, описанию и первым вопросам. */
+const quizLang = (q, questions) =>
+    langOf(q.title, q.description ?? '', ...(questions.length ? questions.slice(0, 20).map((x) => x.text) : q.sample_questions ?? []))
+
+function quizPage(q, related, questions) {
+    const lang = quizLang(q, questions)
+    const t = L[lang]
     const description = clip(
-        q.description ? `${q.description}. ${questionsLabel(q.questions_count)} — пройдите тест онлайн бесплатно.`
-            : `Тест «${q.title}»: ${questionsLabel(q.questions_count)}. Пройдите онлайн бесплатно в Dovtalab.`,
+        lang === 'tg'
+            ? (q.description ? `${q.description}. ${qLabel(lang, q.questions_count)} бо ҷавобҳо — тестро онлайн ройгон супоред.`
+                : `Тести «${q.title}»: ${qLabel(lang, q.questions_count)} бо ҷавобҳо. Онлайн ва ройгон дар Dovtalab.`)
+            : (q.description ? `${q.description}. ${questionsLabel(q.questions_count)} с ответами — пройдите тест онлайн бесплатно.`
+                : `Тест «${q.title}»: ${questionsLabel(q.questions_count)} с ответами. Пройдите онлайн бесплатно в Dovtalab.`),
         160,
     )
-    const samples = (q.sample_questions ?? []).map((s) => clip(s, 300)).filter(Boolean)
+    // Нет страниц вопросов (API без метода) — показываем примеры формулировок, как раньше
+    const samples = questions.length ? [] : (q.sample_questions ?? []).map((x) => clip(x, 300)).filter(Boolean)
+    const list = questions.length ? `
+  <h2 id="questions">${t.questionsTitle} · ${questions.length}</h2>
+  <ol class="qlist">${questions.map((item) => `<li><a href="${pagePath(q, item)}">${esc(clip(item.text, 180))}</a></li>`).join('')}</ol>`
+        : samples.length ? `
+  <h2>Примеры вопросов</h2>
+  <ol class="samples">${samples.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''
     const body = `
 <article class="card">
-  <p class="crumbs"><a href="/tests/">Тесты</a> / ${esc(clip(q.title, 60))}</p>
+  <p class="crumbs"><a href="/tests/">${t.tests}</a> / ${esc(clip(q.title, 60))}</p>
   <h1>${esc(q.title)}</h1>
   ${q.description ? `<p class="lead">${esc(q.description)}</p>` : ''}
   <ul class="chips">
-    <li>${questionsLabel(q.questions_count)}</li>
-    ${q.attempts_count ? `<li>${attemptsLabel(q.attempts_count)}</li>` : ''}
-    <li>Бесплатно</li>
+    <li>${qLabel(lang, q.questions_count)}</li>
+    ${q.attempts_count ? `<li>${aLabel(lang, q.attempts_count)}</li>` : ''}
+    <li>${t.free}</li>
   </ul>
   <div class="actions">
-    <a class="btn btn--primary" href="${esc(startUrl(q))}" rel="nofollow">Пройти тест</a>
-    <a class="btn btn--ghost" href="${TELEGRAM_APP}" rel="noopener">Открыть в Telegram</a>
+    <a class="btn btn--primary" href="${esc(startUrl(q))}" rel="nofollow">${t.start}</a>
+    <a class="btn btn--ghost" href="${TELEGRAM_APP}" rel="noopener">${t.openTelegram}</a>
   </div>
-  ${samples.length ? `
-  <h2>Примеры вопросов</h2>
-  <ol class="samples">${samples.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
-  <p class="note">Варианты ответов, объяснения и статистика — в приложении после старта теста. Войти можно позже: результаты сохранятся.</p>` : ''}
+  ${list}
 </article>
-${related.length ? `<h2>Похожие тесты</h2><ul class="grid">${related.map(tile).join('')}</ul>` : ''}
+${related.length ? `<h2>${lang === 'tg' ? 'Тестҳои монанд' : 'Похожие тесты'}</h2><ul class="grid">${related.map((r) => tile(r, lang)).join('')}</ul>` : ''}
 `
+    const parts = questions.length ? questions.slice(0, 5).map((x) => x.text) : samples
     return layout({
         title: `${clip(q.title, 60)} — тест онлайн | Dovtalab`,
         description,
         canonical: testsUrl(q),
         body,
+        lang,
         ld: [
             {
                 '@context': 'https://schema.org',
@@ -257,23 +395,110 @@ ${related.length ? `<h2>Похожие тесты</h2><ul class="grid">${related
                 name: q.title,
                 description: q.description || description,
                 url: testsUrl(q),
-                inLanguage: ['ru', 'tg'],
+                inLanguage: lang,
                 isAccessibleForFree: true,
                 educationalUse: 'practice',
                 ...(q.created_at ? { dateCreated: q.created_at } : {}),
-                ...(samples.length ? {
-                    hasPart: samples.map((text) => ({ '@type': 'Question', name: clip(text, 160), text })),
+                ...(parts.length ? {
+                    hasPart: parts.map((text) => ({ '@type': 'Question', name: clip(text, 160), text })),
                 } : {}),
                 provider: { '@type': 'Organization', name: 'Dovtalab', url: SITE },
             },
+            breadcrumbs([[t.tests, `${SITE}/tests/`], [q.title, testsUrl(q)]]),
+        ],
+    })
+}
+
+const breadcrumbs = (items) => ({
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: items.map(([name, item], i) => ({ '@type': 'ListItem', position: i + 1, name: clip(name, 110), item })),
+})
+
+const EDU_TYPE = { single_choice: 'Multiple choice', multiple_choice: 'Checkbox', matching: 'Matching', input: 'Short answer' }
+
+/** Страница одного вопроса: условие, варианты с отмеченным правильным, разбор и переходы. */
+function questionPage(q, item, index, questions, lang) {
+    const t = L[lang]
+    const n = index + 1
+    // Листаем только вопросы с собственной страницей в этом тесте
+    const prev = questions.slice(0, index).reverse().find((x) => !x.home)
+    const next = questions.slice(index + 1).find((x) => !x.home)
+    const answer = answerText(item)
+    const correctCount = (item.options ?? []).filter((o) => o.correct).length
+    const explanations = (item.options ?? []).filter((o) => o.correct && o.explanation)
+
+    const context = item.context_text || item.context_title ? `
+  <div class="ctx">${item.context_title ? `<b>${esc(item.context_title)}</b>` : ''}${item.context_text ? esc(item.context_text) : ''}</div>` : ''
+    const ctxImg = item.context_image_url ? `<img class="qimg" src="${esc(item.context_image_url)}" alt="" loading="lazy">` : ''
+    const img = item.image_url ? `<img class="qimg" src="${esc(item.image_url)}" alt="${esc(clip(item.text, 120))}" loading="lazy">` : ''
+
+    let answers = ''
+    if (item.options?.length) {
+        answers = `
+  <ul class="opts">${item.options.map((o) => `<li${o.correct ? ' class="ok"' : ''}>${esc(o.text)}${o.explanation && !o.correct ? `<small>${esc(o.explanation)}</small>` : ''}</li>`).join('')}</ul>
+  <div class="answer"><b>${correctCount > 1 ? t.correctMany : t.correct}</b>${esc(answer)}</div>`
+    } else if (item.pairs?.length) {
+        answers = `
+  <div class="answer"><b>${t.pairs}</b>${item.pairs.map((p) => `${esc(p.left)} — ${esc(p.right)}`).join('<br>')}</div>`
+    } else {
+        answers = `
+  <div class="answer"><b>${t.correct}</b>${esc(answer)}</div>`
+    }
+    const explain = explanations.length ? `
+  <h2>${t.explanation}</h2>${explanations.map((o) => `<p class="lead qtext">${esc(o.explanation)}</p>`).join('')}` : ''
+
+    const body = `
+<article class="card">
+  <p class="crumbs"><a href="/tests/">${t.tests}</a> / <a href="/tests/${slugOf(q.hash_code)}/">${esc(clip(q.title, 50))}</a> / ${t.question} ${n}</p>
+  ${context}${ctxImg}
+  <h1 class="qtext">${esc(item.text)}</h1>
+  ${img}
+  ${answers}
+  ${explain}
+  <p class="note">${t.question} ${n} ${t.of} ${questions.length} · ${t.fromTest} «<a href="/tests/${slugOf(q.hash_code)}/">${esc(q.title)}</a>»${item.alsoIn?.length ? `; ${t.alsoIn} ${item.alsoIn.map((o) => `«<a href="/tests/${slugOf(o.hash_code)}/">${esc(o.title)}</a>»`).join(', ')}` : ''}. ${t.startNote}</p>
+  <div class="actions">
+    <a class="btn btn--primary" href="${esc(startUrl(q))}" rel="nofollow">${t.start}</a>
+    <a class="btn btn--ghost" href="/tests/${slugOf(q.hash_code)}/#questions">${t.allQuestions}</a>
+  </div>
+  <nav class="pager">
+    ${prev ? `<a href="${questionPath(q, prev)}" rel="prev">← ${t.prev}</a>` : '<span></span>'}
+    ${next ? `<a href="${questionPath(q, next)}" rel="next">${t.next} →</a>` : '<span></span>'}
+  </nav>
+</article>
+`
+    const suggested = (item.options ?? []).map((o, i) => ({ '@type': 'Answer', position: i, text: o.text }))
+    const accepted = item.options?.length
+        ? item.options.map((o, i) => ({ o, i })).filter(({ o }) => o.correct).map(({ o, i }) => ({
+            '@type': 'Answer', position: i, text: o.text,
+            ...(o.explanation ? { answerExplanation: { '@type': 'Comment', text: o.explanation } } : {}),
+        }))
+        : [{ '@type': 'Answer', text: answer }]
+
+    return layout({
+        title: `${clip(item.text, 70)} — ${t.answer} | Dovtalab`,
+        description: clip(`${t.correct}: ${answer}. ${t.fromTest} «${q.title}», ${t.question.toLowerCase()} ${n} ${t.of} ${questions.length}.`, 160),
+        canonical: questionUrl(q, item),
+        body,
+        lang,
+        ld: [
             {
                 '@context': 'https://schema.org',
-                '@type': 'BreadcrumbList',
-                itemListElement: [
-                    { '@type': 'ListItem', position: 1, name: 'Тесты', item: `${SITE}/tests/` },
-                    { '@type': 'ListItem', position: 2, name: q.title, item: testsUrl(q) },
-                ],
+                '@type': 'Quiz',
+                about: { '@type': 'Thing', name: q.title },
+                inLanguage: lang,
+                isAccessibleForFree: true,
+                educationalUse: 'practice',
+                hasPart: [{
+                    '@type': 'Question',
+                    eduQuestionType: EDU_TYPE[item.type] ?? 'Short answer',
+                    learningResourceType: 'Practice problem',
+                    text: item.text,
+                    ...(suggested.length ? { suggestedAnswer: suggested } : {}),
+                    acceptedAnswer: accepted.length === 1 ? accepted[0] : accepted,
+                }],
             },
+            breadcrumbs([[t.tests, `${SITE}/tests/`], [q.title, testsUrl(q)], [`${t.question} ${n}`, questionUrl(q, item)]]),
         ],
     })
 }
@@ -287,7 +512,7 @@ function catalogPage(quizzes) {
 </section>
 <h2>Все тесты · ${quizzes.length}</h2>
 <input class="search" type="search" placeholder="Найти тест" aria-label="Найти тест" id="q">
-<ul class="grid" id="list">${quizzes.map(tile).join('')}</ul>
+<ul class="grid" id="list">${quizzes.map((q) => tile(q)).join('')}</ul>
 <script>
 (function(){var q=document.getElementById('q'),items=[].slice.call(document.querySelectorAll('#list > li'));
 q.addEventListener('input',function(){var v=q.value.trim().toLowerCase();
@@ -329,15 +554,37 @@ function spaShell(template, q) {
     return html
 }
 
-function sitemap(quizzes) {
+/** Адреса для sitemap: страницы сайта, тесты и все вопросы. Больше SITEMAP_LIMIT — несколько файлов и индекс. */
+async function writeSitemaps(quizzes, questionsByQuiz = new Map()) {
     const today = new Date().toISOString().slice(0, 10)
     const url = (loc, priority) => `  <url><loc>${esc(loc)}</loc><lastmod>${today}</lastmod><priority>${priority}</priority></url>`
-    return `<?xml version="1.0" encoding="UTF-8"?>
+    const urls = [
+        url(`${SITE}/`, '1.0'), url(`${SITE}/tests/`, '0.9'), url(`${SITE}/privacy`, '0.2'),
+        ...quizzes.map((q) => url(testsUrl(q), '0.8')),
+        ...quizzes.flatMap((q) => (questionsByQuiz.get(q.hash_code) ?? []).filter((item) => !item.home)
+            .map((item) => url(questionUrl(q, item), '0.6'))),
+    ]
+    const urlset = (list) => `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${[url(`${SITE}/`, '1.0'), url(`${SITE}/tests/`, '0.9'), url(`${SITE}/privacy`, '0.2'),
-        ...quizzes.map((q) => url(testsUrl(q), '0.8'))].join('\n')}
+${list.join('\n')}
 </urlset>
 `
+    if (urls.length <= SITEMAP_LIMIT) {
+        await write('sitemap.xml', urlset(urls))
+        return urls.length
+    }
+    const files = []
+    for (let i = 0; i < urls.length; i += SITEMAP_LIMIT) {
+        const name = `sitemap-${files.length + 1}.xml`
+        await write(name, urlset(urls.slice(i, i + SITEMAP_LIMIT)))
+        files.push(name)
+    }
+    await write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${files.map((f) => `  <sitemap><loc>${SITE}/${f}</loc><lastmod>${today}</lastmod></sitemap>`).join('\n')}
+</sitemapindex>
+`)
+    return urls.length
 }
 
 const robots = () => `User-agent: *
@@ -363,7 +610,7 @@ async function main() {
         quizzes = await fetchDetails(await fetchQuizzes())
     } catch (e) {
         console.warn(`[seo] API недоступен (${e.message}) — страницы тестов не сгенерированы`)
-        await write('sitemap.xml', sitemap([]))
+        await writeSitemaps([])
         return
     }
 
@@ -372,17 +619,34 @@ async function main() {
     const popular = quizzes.slice(0, RELATED + 1)
 
     await write('tests/index.html', catalogPage(quizzes))
+
+    // Сначала все вопросы всех тестов: дубли ищутся между тестами
+    const questionsByQuiz = new Map()
+    await mapLimit(quizzes, CONCURRENCY, async (q) => questionsByQuiz.set(q.hash_code, await fetchQuestions(q)))
+    const merged = markDuplicates(quizzes, questionsByQuiz)
+
+    let pages = 0
     await mapLimit(quizzes, CONCURRENCY, async (q) => {
+        const questions = questionsByQuiz.get(q.hash_code)
         const related = popular.filter((r) => r.hash_code !== q.hash_code).slice(0, RELATED)
-        await write(`tests/${slugOf(q.hash_code)}/index.html`, quizPage(q, related))
+        await write(`tests/${slugOf(q.hash_code)}/index.html`, quizPage(q, related, questions))
         // GitHub Pages отдаёт /quiz/КОД из quiz/КОД.html без редиректа на «/» в конце
         await write(`quiz/${q.hash_code}.html`, spaShell(template, q))
+        const lang = quizLang(q, questions)
+        for (let i = 0; i < questions.length; i++) {
+            if (questions[i].home) continue
+            await write(`tests/${slugOf(q.hash_code)}/${questions[i].id}/index.html`, questionPage(q, questions[i], i, questions, lang))
+            pages++
+        }
     })
-    await write('sitemap.xml', sitemap(quizzes))
-    console.log(`[seo] ${quizzes.length} тестов → dist/tests, dist/quiz, sitemap.xml`)
+    const total = await writeSitemaps(quizzes, questionsByQuiz)
+    console.log(`[seo] ${quizzes.length} тестов, ${pages} страниц вопросов (склеено дублей: ${merged}) → dist/tests, dist/quiz; sitemap: ${total} адресов`)
 }
 
-main().catch((e) => {
-    console.error('[seo] ошибка генерации:', e)
-    process.exit(1)
-})
+// Запуск как скрипт; при импорте (тесты) — только экспортируемые функции
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+    main().catch((e) => {
+        console.error('[seo] ошибка генерации:', e)
+        process.exit(1)
+    })
+}
