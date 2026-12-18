@@ -15,6 +15,10 @@ import {useNetwork} from "@/hooks/useNetwork.ts"
 import logoSvg from '@/assets/logo.svg'
 import { useI18n } from 'vue-i18n'
 import { classCodeFromStartParam } from '@/features/classroom/format.ts'
+import { pathFromOpenLink } from '@/shared/lib/androidApp'
+import AppUpdateSheet from '@/features/appUpdate/AppUpdateSheet.vue'
+
+const isNativeAndroid = Capacitor.getPlatform() === 'android'
 
 const { t } = useI18n()
 const { isTelegramEnv, getInitData } = useTelegramEnv()
@@ -272,12 +276,24 @@ onMounted(async () => {
   if (Capacitor.isNativePlatform()) {
 
     const handle = await CapApp.addListener('appUrlOpen', async (event) => {
+      // «Продолжить в приложении» с сайта: com.dovtalab.app://open?path=/quiz
+      const openPath = pathFromOpenLink(event.url)
+      if (openPath) {
+        if (!isInitializing.value) await router.replace(openPath)
+        return
+      }
       await handleTelegramCallback(event.url)
     })
     urlOpenListener = () => handle.remove()
 
     // Если приложение было запущено именно этим deep link (холодный старт)
     const launch = await CapApp.getLaunchUrl()
+    const launchOpenPath = launch?.url ? pathFromOpenLink(launch.url) : null
+    if (launchOpenPath) {
+      await initializeApp()
+      if (authStore.isAuthenticated) await router.replace(launchOpenPath)
+      return
+    }
     if (launch?.url) {
       await handleTelegramCallback(launch.url)
       return
@@ -379,6 +395,9 @@ onUnmounted(() => {
       <Auth prompt />
     </div>
   </Transition>
+
+  <!-- ═══ Доступно обновление в Google Play (только Android-приложение) ═══ -->
+  <AppUpdateSheet v-if="isNativeAndroid && !isInitializing && !connectionError" />
 
   <!-- ═══ Публичные страницы (без авторизации и layout) ═══ -->
   <router-view v-if="isPublicRoute" />

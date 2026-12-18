@@ -1,0 +1,16 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.dovtalab.app",
+      "sha256_cert_fingerprints": [
+        "FE:77:18:94:2E:B3:92:91:43:42:A5:05:DA:2A:BD:DA:58:37:D0:4C:93:9B:08:D3:38:36:9B:40:AD:F5:C5:09",
+        "6C:13:3A:FD:F1:AB:8B:5D:89:84:83:AB:CC:40:0D:0A:B8:72:1C:C4:3D:0B:46:AE:E0:3E:89:47:80:12:F6:C3"
+      ]
+    }
+  }
+]
