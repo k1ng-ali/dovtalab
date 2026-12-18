@@ -19,6 +19,8 @@ import ProBadge from '@/features/subscription/ProBadge.vue'
 import SubscriptionModal from '@/features/subscription/SubscriptionModal.vue'
 import { useUserStore } from '@/features/user/store.ts'
 import { useI18n } from 'vue-i18n'
+import LangIcon from '@iconify-vue/solar/global-linear'
+import { quizLanguage } from '@/features/quizPage/languages.ts'
 
 const { t } = useI18n()
 
@@ -173,8 +175,9 @@ const quickTestOptions = computed(() => {
       <p v-if="quiz.description" class="hero__desc">{{ quiz.description }}</p>
 
       <!-- Мини-статистика -->
-      <div class="hero__stats" v-if="Stats?.total_questions">
-        <span class="ui-chip"><ListIcon />{{ $t('plural.questions', Stats.total_questions) }}</span>
+      <div class="hero__stats" v-if="Stats?.total_questions || quizLanguage(quiz.language)">
+        <span class="ui-chip" v-if="quizLanguage(quiz.language)"><LangIcon />{{ quizLanguage(quiz.language)!.label }}</span>
+        <span class="ui-chip" v-if="Stats?.total_questions"><ListIcon />{{ $t('plural.questions', Stats.total_questions) }}</span>
         <span class="ui-chip ui-chip--success" v-if="Stats?.completed_attempt_stats?.length">
           <CupIcon />{{ $t('quizInfo.completedTimes', { n: Stats.completed_attempt_stats.length }) }}
         </span>

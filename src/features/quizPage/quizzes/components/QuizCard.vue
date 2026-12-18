@@ -7,6 +7,8 @@ import ListIcon from '@iconify-vue/solar/notebook-linear'
 import CheckIcon from '@iconify-vue/solar/check-circle-linear'
 import { subjectInitials, subjectTint } from '@/shared/lib/subjectTint.ts'
 import { useI18n } from 'vue-i18n'
+import LangIcon from '@iconify-vue/solar/global-linear'
+import { quizLanguage } from '@/features/quizPage/languages.ts'
 
 const { t } = useI18n()
 
@@ -63,6 +65,7 @@ const timeLabel = computed(() => {
       <div class="badges">
         <span v-if="totalQuestions" class="ui-chip"><ListIcon />{{ $t('units.questionsShort', { n: totalQuestions }) }}</span>
         <span v-if="timeLabel" class="ui-chip"><ClockIcon />{{ timeLabel }}</span>
+        <span v-if="quizLanguage(quiz.language)" class="ui-chip" :title="quizLanguage(quiz.language)!.label"><LangIcon />{{ quizLanguage(quiz.language)!.short }}</span>
         <span v-if="contextsCount" class="ui-chip">{{ $t('units.sectionsShort', { n: contextsCount }) }}</span>
         <span v-if="isCompleted" class="ui-chip ui-chip--success">× {{ progress!.completed_attempts }}</span>
         <span v-if="!isCompleted && progress?.best_score != null" class="ui-chip ui-chip--teal">{{ progress!.best_score }}%</span>
