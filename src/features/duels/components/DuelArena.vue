@@ -8,6 +8,8 @@ import MultipleChoice from '@/features/quizPage/quiz/questions/MultipleChoice.vu
 import Matching from '@/features/quizPage/quiz/questions/Matching.vue'
 import InputQuestion from '@/features/quizPage/quiz/questions/InputQuestion.vue'
 import { useNavStore } from '@/shared/stores/useNavStore.ts'
+import { useI18n } from 'vue-i18n'
+import TimerIcon from '@iconify-vue/solar/stopwatch-linear'
 
 const props = defineProps<{
   gameState: DuelGameState
@@ -19,6 +21,7 @@ const emit = defineEmits<{
 }>()
 
 const navStore = useNavStore()
+const { t } = useI18n()
 
 const currentAnswer = ref<any>(null)
 const hasSubmitted = ref(false)
@@ -46,13 +49,36 @@ const hasAnswer = computed(() => {
   return true
 })
 
+// ── Таймер раунда ─────────────────────────────────────────────────────
+// Сервер отдаёт остаток в мс, дедлайн считаем по локальным часам от момента получения
+const roundDeadline = ref<number | null>(null)
+const now = ref(Date.now())
+let tickTimer: ReturnType<typeof setInterval> | null = null
+
+function resetDeadline() {
+  const left = props.gameState.question.round_time_left_ms
+  roundDeadline.value = left === null || left === undefined ? null : Date.now() + left
+}
+
+const secondsLeft = computed(() =>
+  roundDeadline.value === null ? null : Math.max(0, Math.ceil((roundDeadline.value - now.value) / 1000))
+)
+const isTimeUp = computed(() => secondsLeft.value === 0)
+
 // Синхронизация кнопки в нижнем баре через NavStore
-watch([hasAnswer, hasSubmitted], () => {
+watch([hasAnswer, hasSubmitted, isTimeUp, () => props.isSubmitting], () => {
   navStore.updateAction(1, {
-    label: hasSubmitted.value ? 'Ожидание оппонента...' : 'Ответить',
-    disabled: !hasAnswer.value || hasSubmitted.value || props.isSubmitting,
+    label: hasSubmitted.value ? t('duels.waitingOpponent') : isTimeUp.value ? t('duels.timeUp') : t('quiz.answer'),
+    disabled: !hasAnswer.value || hasSubmitted.value || isTimeUp.value || props.isSubmitting,
   })
 })
+
+// Ответ не принят (сеть, 422) — даём отправить снова
+function resetSubmit() {
+  hasSubmitted.value = false
+}
+
+defineExpose({ resetSubmit })
 
 function buildAnswerPayload(): UserAnswerPayload | null {
   const a = currentAnswer.value
@@ -66,7 +92,7 @@ function buildAnswerPayload(): UserAnswerPayload | null {
 }
 
 function submit() {
-  if (hasSubmitted.value || !hasAnswer.value) return
+  if (hasSubmitted.value || !hasAnswer.value || isTimeUp.value) return
   const payload = buildAnswerPayload()
   if (!payload) return
 
@@ -81,14 +107,18 @@ watch(
     currentAnswer.value = null
     hasSubmitted.value = false
     answerResult.value = null
+    resetDeadline()
   }
 )
 
 onMounted(() => {
+  resetDeadline()
+  tickTimer = setInterval(() => (now.value = Date.now()), 250)
   window.addEventListener('duel-submit-answer', submit)
 })
 
 onUnmounted(() => {
+  if (tickTimer) clearInterval(tickTimer)
   window.removeEventListener('duel-submit-answer', submit)
 })
 </script>
@@ -96,39 +126,53 @@ onUnmounted(() => {
 <template>
   <div class="duel-arena">
     <div class="round-tracker">
-      <span>Раунд {{ gameState.question.round_number }} из {{ gameState.question.total_questions }}</span>
+      <span class="round-tracker__label">{{ $t('duels.roundNofM', { n: gameState.question.round_number, m: gameState.question.total_questions }) }}</span>
+      <span v-if="secondsLeft !== null" class="ui-chip round-timer" :class="{ urgent: secondsLeft <= 5 }">
+        <TimerIcon />{{ $t('units.sec', { n: secondsLeft }) }}
+      </span>
+    </div>
+    <div class="ui-progress">
+      <div class="ui-progress__fill" :style="{ width: ((gameState.question.round_number - 1) / gameState.question.total_questions * 100) + '%' }" />
     </div>
 
     <div class="question-card">
       <SingleChoice
         v-if="questionPublic.type === 'single_choice'"
+        :key="questionPublic.id"
         :question="questionPublic"
-        :disabled="hasSubmitted || isSubmitting"
+        :disabled="hasSubmitted || isSubmitting || isTimeUp"
         @answer="currentAnswer = $event"
       />
       <MultipleChoice
         v-else-if="questionPublic.type === 'multiple_choice'"
+        :key="questionPublic.id + '-multiple'"
         :question="questionPublic"
-        :disabled="hasSubmitted || isSubmitting"
+        :disabled="hasSubmitted || isSubmitting || isTimeUp"
         @answer="currentAnswer = $event"
       />
       <Matching
         v-else-if="questionPublic.type === 'matching'"
+        :key="questionPublic.id + '-matching'"
         :question="questionPublic"
-        :disabled="hasSubmitted || isSubmitting"
+        :disabled="hasSubmitted || isSubmitting || isTimeUp"
         @answer="currentAnswer = $event"
       />
       <InputQuestion
         v-else-if="questionPublic.type === 'input'"
+        :key="questionPublic.id + '-input'"
         :question="questionPublic"
-        :disabled="hasSubmitted || isSubmitting"
+        :disabled="hasSubmitted || isSubmitting || isTimeUp"
         @answer="currentAnswer = $event"
       />
     </div>
 
-    <div v-if="hasSubmitted" class="waiting-indicator">
+    <div v-if="hasSubmitted" class="waiting-indicator ui-card">
       <div class="loader-dot" />
-      <span>Ответ отправлен. Ожидаем завершения раунда соперником...</span>
+      <span>{{ $t('duels.answerSent') }}</span>
+    </div>
+    <div v-else-if="isTimeUp" class="waiting-indicator ui-card">
+      <div class="loader-dot" />
+      <span>{{ $t('duels.timeUpDesc') }}</span>
     </div>
   </div>
 </template>
@@ -137,28 +181,25 @@ onUnmounted(() => {
 .duel-arena {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .round-tracker {
-  text-align: center;
-  span {
-    font-size: 12px;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    color: #4ebec2;
-    text-transform: uppercase;
-  }
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 6px;
+
+  &__label { font-size: 13px; font-weight: 700; color: var(--c-muted); }
 }
 
-.question-card {
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  border-radius: 24px;
-  padding: 24px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06);
+.round-timer {
+  font-variant-numeric: tabular-nums;
+  :deep(svg) { font-size: 14px; }
+  &.urgent { background: var(--c-warning-tint); color: var(--c-warning-text); }
 }
+
+.question-card { display: flex; flex-direction: column; margin-top: 4px; }
 
 .waiting-indicator {
   display: flex;
@@ -166,9 +207,7 @@ onUnmounted(() => {
   justify-content: center;
   gap: 10px;
   padding: 14px;
-  border-radius: 16px;
-  background: rgba(78, 190, 194, 0.08);
-  color: #234970;
+  color: var(--c-navy-900);
   font-size: 13px;
   font-weight: 600;
 }
@@ -177,7 +216,7 @@ onUnmounted(() => {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #4ebec2;
+  background: var(--c-teal-600);
   animation: pulse 1s infinite alternate;
 }
 

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import {onMounted, onUnmounted, watch} from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { BsArrowLeft, MdOutlinedMenuBook } from '@kalimahapps/vue-icons'
+import BsArrowLeft from '@iconify-vue/solar/alt-arrow-left-linear'
+import MdOutlinedMenuBook from '@iconify-vue/solar/notebook-linear'
 import Quizzes  from "@/features/quizPage/quizzes/Quizzes.vue"
 import QuizInfo from "@/features/quizPage/quizzes/QuizInfo.vue"
 import QuizRunner from "@/features/quizPage/quiz/QuizRunner.vue"
@@ -11,13 +12,14 @@ import { useNavStore }    from "@/shared/stores/useNavStore.ts"
 import { useHeaderStore } from "@/shared/stores/useHeaderStore.ts"
 import { useQuizFlow }    from "@/features/quizPage/useQuizFlow"
 import {Capacitor, SystemBars, SystemBarsStyle} from "@capacitor/core";
-import {EdgeToEdge} from "@capawesome/capacitor-android-edge-to-edge-support";
+import { useI18n } from 'vue-i18n'
 
 const route       = useRoute()
 const router      = useRouter()
 const navStore    = useNavStore()
 const headerStore = useHeaderStore()
 const flow        = useQuizFlow()
+const { t }       = useI18n()
 
 // ── Синхронизируем header и navigator при смене экрана ────────────────────────
 
@@ -41,7 +43,7 @@ watch(
 
         navStore.showActions([
           {
-            label: "Назад",
+            label: t('common.back'),
             icon: BsArrowLeft,
             variant: "default",
             onClick: () => flow.backToList(),
@@ -66,7 +68,7 @@ watch(
         if (hasContext) {
           headerStore.setRightAction({
             icon: MdOutlinedMenuBook,
-            label: "Контекст",
+            label: t('quiz.context'),
             onClick: () => {
               // событие открытия модалки — слушает QuizRunner
               window.dispatchEvent(new Event("open-context-modal"))
@@ -79,13 +81,13 @@ watch(
         // Навигатор в режиме quiz управляется из QuizRunner через updateAction
         navStore.showActions([
           {
-            label: "Назад",
+            label: t('common.back'),
             icon: BsArrowLeft,
             variant: "default",
             onClick: () => flow.backToInfo(),
           },
           {
-            label: "Ответить",
+            label: t('quiz.answer'),
             variant: "primary",
             disabled: true,
             onClick: () => {
@@ -110,7 +112,6 @@ onMounted(async () => {
     try {
       // Исходное состояние при загрузке
       await SystemBars.setStyle({ style: SystemBarsStyle.Light})
-      await EdgeToEdge.setBackgroundColor({ color: '#F6F6F6' });
     } catch (e) {
       console.error('Ошибка настройки StatusBar:', e);
     }
@@ -131,7 +132,7 @@ onUnmounted(() => headerStore.reset())
         </div>
 
         <!-- Информация о квизе -->
-        <div v-else-if="flow.view.value === 'info'" key="info">
+        <div v-else-if="flow.view.value === 'info'" key="info" class="narrow">
           <QuizInfo
               :quiz="flow.selectedQuiz.value!"
               :selected-context="flow.selectedContext.value"
@@ -146,7 +147,7 @@ onUnmounted(() => headerStore.reset())
         </div>
 
         <!-- Прохождение теста -->
-        <div v-else-if="flow.view.value === 'quiz'" key="quiz">
+        <div v-else-if="flow.view.value === 'quiz'" key="quiz" class="narrow">
           <QuizRunner
               :quiz="flow.selectedQuiz.value!"
               :context="flow.selectedContext.value"
@@ -165,19 +166,25 @@ onUnmounted(() => headerStore.reset())
 <style scoped lang="scss">
 .quiz-page {
   min-height: 100vh;
-  background: #F6F6F6;
+  background: transparent;
   display: flex;
   justify-content: center;
   overflow-x: hidden;
 }
 
 .page-body {
-  padding: 20px;
-  padding-top: 80px;   /* под фиксированным Header */
-  padding-bottom: 100px; /* над фиксированным Navigator */
-  max-width: 900px;
   width: 100%;
+  max-width: 720px;
+  box-sizing: border-box;
+  padding: calc(var(--sat) + 90px) 14px calc(var(--sab) + 120px);
+
+  @media (min-width: 1024px) {
+    max-width: var(--content-max);
+    padding: 96px 24px 48px;
+  }
 }
+
+.narrow { max-width: 760px; margin: 0 auto; }
 
 /* ── Slide transition ── */
 .slide-enter-active,

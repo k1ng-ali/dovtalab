@@ -24,3 +24,4 @@ android/*
 *.sln
 *.sw?
 /.env.development
+brag-output

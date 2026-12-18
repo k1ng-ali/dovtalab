@@ -6,6 +6,7 @@ import type { QuizIn } from '@/features/quizPage/types'
 import { fetchBanners } from './api'
 import { useQuiz } from '@/features/quizPage/store'
 import { useStats } from '@/features/mainPage/statistic/store'
+import { androidAppIntentUrl, isAndroidAppInstalled, isAndroidWeb } from '@/shared/lib/androidApp'
 
 const emit = defineEmits<{
   (e: 'select-quiz', quiz: QuizIn): void
@@ -14,6 +15,10 @@ const emit = defineEmits<{
 const banners = ref<Banner[]>([])
 const continueQuiz = ref<QuizIn | null>(null)
 const loading = ref(true)
+
+// Слайд «Приложение» — только в браузере на Android. null = неизвестно, установлено ли
+const showAppSlide = isAndroidWeb()
+const appInstalled = ref<boolean | null>(null)
 
 // Carousel state
 const currentIndex = ref(0)
@@ -31,13 +36,16 @@ let progressFrame: number | null = null
 
 // Combined slides: dynamic banners + "continue playing" banner
 interface Slide {
-  type: 'banner' | 'continue'
+  type: 'banner' | 'continue' | 'app'
   banner?: Banner
   quiz?: QuizIn
 }
 
 const slides = computed<Slide[]>(() => {
   const items: Slide[] = banners.value.map(b => ({ type: 'banner' as const, banner: b }))
+  if (showAppSlide) {
+    items.unshift({ type: 'app' })
+  }
   if (continueQuiz.value) {
     items.push({ type: 'continue', quiz: continueQuiz.value })
   }
@@ -52,7 +60,10 @@ const currentSlide = computed(() => slides.value[currentIndex.value])
 // Background style per slide
 const getSlideStyle = (slide: Slide) => {
   if (slide.type === 'continue') {
-    return { background: 'linear-gradient(135deg, #4EBEC2 0%, #234970 100%)' }
+    return { background: 'var(--grad-primary)' }
+  }
+  if (slide.type === 'app') {
+    return { background: 'linear-gradient(135deg, #0f9d58 0%, #1a6b4a 100%)' }
   }
   if (slide.banner?.background_type === 'image') {
     return {
@@ -61,7 +72,7 @@ const getSlideStyle = (slide: Slide) => {
       backgroundPosition: 'center',
     }
   }
-  return { background: slide.banner?.background_value || 'linear-gradient(135deg, #4EBEC2, #234970)' }
+  return { background: slide.banner?.background_value || 'var(--grad-primary)' }
 }
 
 // Navigation
@@ -137,6 +148,11 @@ const onTouchEnd = (e: TouchEvent) => {
 
 // Action handling
 const handleAction = (slide: Slide) => {
+  if (slide.type === 'app') {
+    // Откроет приложение на текущем пути или Google Play, если его нет
+    window.location.href = androidAppIntentUrl(window.location.pathname + window.location.search)
+    return
+  }
   if (slide.type === 'continue' && slide.quiz) {
     emit('select-quiz', slide.quiz)
     return
@@ -162,6 +178,9 @@ const handleAction = (slide: Slide) => {
 
 // Load data
 onMounted(async () => {
+  if (showAppSlide) {
+    isAndroidAppInstalled().then(v => { appInstalled.value = v })
+  }
   try {
     const [bannersRes] = await Promise.all([fetchBanners()])
     banners.value = bannersRes.data
@@ -220,19 +239,32 @@ watch(totalSlides, (val) => {
           @click="handleAction(currentSlide)"
         >
           <div class="slide-content">
+            <template v-if="currentSlide.type === 'app'">
+              <h3 class="slide-title">
+                {{ appInstalled ? $t('ad.appInstalledTitle') : $t('ad.appTitle') }}
+              </h3>
+              <p class="slide-desc">
+                {{ appInstalled ? $t('ad.appInstalledDesc') : $t('ad.appDesc') }}
+              </p>
+              <div class="slide-cta">
+                {{ appInstalled ? $t('ad.appOpen') : $t('ad.appDownload') }}
+              </div>
+            </template>
+            <template v-else>
             <h3 class="slide-title">
               {{ currentSlide.type === 'continue' ? currentSlide.quiz?.title : currentSlide.banner?.title }}
             </h3>
             <p class="slide-desc">
-              {{ currentSlide.type === 'continue' ? 'Продолжайте играть' : currentSlide.banner?.description }}
+              {{ currentSlide.type === 'continue' ? $t('ad.continuePlaying') : currentSlide.banner?.description }}
             </p>
             <div
               v-if="currentSlide.type === 'continue' || currentSlide.banner?.cta_text"
               class="slide-cta"
               :style="currentSlide.banner?.cta_color ? { background: currentSlide.banner.cta_color } : {}"
             >
-              {{ currentSlide.type === 'continue' ? 'Играть' : currentSlide.banner?.cta_text }}
+              {{ currentSlide.type === 'continue' ? $t('ad.play') : currentSlide.banner?.cta_text }}
             </div>
+            </template>
           </div>
         </div>
       </Transition>
@@ -260,7 +292,7 @@ watch(totalSlides, (val) => {
 <style scoped lang="scss">
 .banner-carousel {
   position: relative;
-  border-radius: 20px;
+  border-radius: var(--r-xl);
   overflow: hidden;
 }
 

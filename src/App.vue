@@ -2,8 +2,8 @@
 import Navigator from "@/features/navigator/Navigator.vue";
 import { useAuthStore } from "@/features/auth/store.ts";
 import Header from "@/features/quizPage/header/Header.vue";
-import {onMounted, onUnmounted, ref, watch} from "vue"
-import { useRouter } from 'vue-router'
+import {computed, onMounted, onUnmounted, ref, watch} from "vue"
+import { useRoute, useRouter } from 'vue-router'
 import Auth from "@/features/auth/Auth.vue";
 import { useTelegramEnv } from '@/features/auth/composables/useTelegramEnv'
 import { http } from "./shared/api/http";
@@ -14,12 +14,27 @@ import { consumePkceParams } from '@/features/auth/composables/useTelegramLogin'
 import {useNetwork} from "@/hooks/useNetwork.ts"
 import logoSvg from '@/assets/logo.svg'
 import { useI18n } from 'vue-i18n'
+import { classCodeFromStartParam } from '@/features/classroom/format.ts'
+import { pathFromOpenLink } from '@/shared/lib/androidApp'
+import AppUpdateSheet from '@/features/appUpdate/AppUpdateSheet.vue'
+
+const isNativeAndroid = Capacitor.getPlatform() === 'android'
 
 const { t } = useI18n()
 const { isTelegramEnv, getInitData } = useTelegramEnv()
 
 const authStore = useAuthStore()
 const router = useRouter()
+const route = useRoute()
+
+// Публичные страницы (meta.public, напр. /privacy) показываются без авторизации и без сплэша.
+// До первой навигации route.matched пуст — тогда смотрим на путь из адресной строки.
+const PUBLIC_PATHS = ['/privacy', '/delete-account']
+const isPublicRoute = computed(() =>
+  route.matched.length
+    ? route.meta.public === true
+    : PUBLIC_PATHS.includes(window.location.pathname.replace(/\/$/, ''))
+)
 
 // Сохраняем путь СИНХРОННО при создании компонента — до любых await и до того,
 // как initializeApp() может вызвать router.replace('/').
@@ -124,6 +139,22 @@ async function handleTelegramCallback(url: string) {
   }
 }
 
+// ── Гостевой режим по ссылке ──────────────────────────────────────────────────
+// Статические SEO-страницы /tests/… ведут на /quiz/КОД?guest=1: без сессии сразу открываем
+// гостевой режим вместо экрана входа. Ботам гостевой аккаунт не создаём.
+const BOT_UA = /bot|crawl|spider|slurp|preview|lighthouse|headless/i
+
+function wantsGuest(): boolean {
+  const params = new URLSearchParams(window.location.search)
+  return params.get('guest') === '1' && !BOT_UA.test(navigator.userAgent) && !navigator.webdriver
+}
+
+function withoutGuestParam(path: string): string {
+  const url = new URL(path, window.location.origin)
+  url.searchParams.delete('guest')
+  return url.pathname + url.search + url.hash
+}
+
 // ── Network availability check (reliable on Capacitor) ────────────────────────
 
 async function checkNetworkAvailable(): Promise<boolean> {
@@ -188,39 +219,46 @@ async function initializeApp() {
     return
   }
 
-  // 1. Уже есть accessToken в памяти
-  if (authStore.accessToken) {
+  // 1. Если пользователь УЖЕ авторизован — ничего не делаем, отключаем сплэш
+  if (authStore.isAuthenticated && authStore.accessToken) {
     isInitializing.value = false
     return
   }
 
   // 2. Telegram Mini App — initData есть, сразу логиним
   if (isTelegramEnv) {
-    const initData = getInitData()!
-
-    try {
-      await authStore.login(initData)
-      await router.replace(intendedPath)
-    } catch (e: any) {
-      if (!e.response || e.code === 'ERR_NETWORK' || e.code === 'ECONNABORTED') {
-        connectionError.value = true
-        connectionErrorMessage.value = t('splash.serverUnavailable')
-      } else {
-        authStore.setError("error")
+      const initData = getInitData()
+      if (initData) {
+        try {
+          await authStore.login(initData)
+          // Делаем replace только если текущий роут отличается от intendedPath
+          if (router.currentRoute.value.fullPath !== intendedPath) {
+            await router.replace(intendedPath)
+          }
+        } catch (e: any) {
+          // обработка ошибки...
+        }
+        isInitializing.value = false
+        return
       }
     }
-    isInitializing.value = false
-    return
-  }
 
   // 3. Обычный браузер — пробуем тихий рефреш (есть кука)
   try {
     await authStore.refresh()
-    await router.replace(intendedPath)
+    await router.replace(withoutGuestParam(intendedPath))
   } catch (e: any) {
     if (!e.response || e.code === 'ERR_NETWORK' || e.code === 'ECONNABORTED') {
       connectionError.value = true
       connectionErrorMessage.value = t('splash.serverUnavailable')
+    } else if (wantsGuest()) {
+      // 4. Пришёл со страницы теста — сразу в гостевой режим
+      try {
+        await authStore.loginAsGuest()
+        await router.replace(withoutGuestParam(intendedPath))
+      } catch {
+        authStore.setError("error")
+      }
     } else {
       authStore.setError("error")
     }
@@ -238,12 +276,24 @@ onMounted(async () => {
   if (Capacitor.isNativePlatform()) {
 
     const handle = await CapApp.addListener('appUrlOpen', async (event) => {
+      // «Продолжить в приложении» с сайта: com.dovtalab.app://open?path=/quiz
+      const openPath = pathFromOpenLink(event.url)
+      if (openPath) {
+        if (!isInitializing.value) await router.replace(openPath)
+        return
+      }
       await handleTelegramCallback(event.url)
     })
     urlOpenListener = () => handle.remove()
 
     // Если приложение было запущено именно этим deep link (холодный старт)
     const launch = await CapApp.getLaunchUrl()
+    const launchOpenPath = launch?.url ? pathFromOpenLink(launch.url) : null
+    if (launchOpenPath) {
+      await initializeApp()
+      if (authStore.isAuthenticated) await router.replace(launchOpenPath)
+      return
+    }
     if (launch?.url) {
       await handleTelegramCallback(launch.url)
       return
@@ -251,6 +301,12 @@ onMounted(async () => {
   }
 
   await initializeApp()
+
+  // Telegram Mini App открыт по приглашению в класс (startapp=class_CODE)
+  const classCode = classCodeFromStartParam()
+  if (classCode && authStore.isAuthenticated) {
+    await router.replace(`/join/${classCode}`)
+  }
 })
 
 onUnmounted(() => {
@@ -261,7 +317,7 @@ onUnmounted(() => {
 <template>
   <!-- ═══ Splash Screen (начальная загрузка) ═══ -->
   <Transition name="splash-fade">
-    <div v-if="isInitializing" class="splash">
+    <div v-if="isInitializing && !isPublicRoute" class="splash">
       <div class="splash-content">
         <div class="splash-logo-wrapper">
           <img :src="logoSvg" alt="Dovtalab" class="splash-logo-img" />
@@ -278,7 +334,7 @@ onUnmounted(() => {
 
   <!-- ═══ Экран ошибки подключения ═══ -->
   <Transition name="splash-fade">
-    <div v-if="!isInitializing && connectionError" class="splash splash--error">
+    <div v-if="!isInitializing && connectionError && !isPublicRoute" class="splash splash--error">
       <div class="splash-content">
         <div class="splash-logo-wrapper">
           <img :src="logoSvg" alt="Dovtalab" class="splash-logo-img splash-logo-img--dim" />
@@ -317,14 +373,14 @@ onUnmounted(() => {
 
   <!-- ═══ Экран авторизации для неавторизованного пользователя ═══ -->
   <Transition name="fade">
-    <div v-if="!isInitializing && !connectionError && !authStore.isAuthenticated">
+    <div v-if="!isInitializing && !connectionError && !authStore.isAuthenticated && !isPublicRoute">
       <Auth/>
     </div>
   </Transition>
 
   <!-- ═══ Основной контент ═══ -->
   <Transition name="fade">
-    <div v-if="!isInitializing && !connectionError && authStore.isAuthenticated" class="layout">
+    <div v-if="!isInitializing && !connectionError && authStore.isAuthenticated && !isPublicRoute" class="layout">
       <Header />
       <main class="content">
         <router-view />
@@ -332,6 +388,19 @@ onUnmounted(() => {
       <Navigator />
     </div>
   </Transition>
+
+  <!-- ═══ Окно входа для гостя (поверх приложения) ═══ -->
+  <Transition name="fade">
+    <div v-if="authStore.loginPromptOpen && authStore.isGuest && !isPublicRoute" class="login-prompt">
+      <Auth prompt />
+    </div>
+  </Transition>
+
+  <!-- ═══ Доступно обновление в Google Play (только Android-приложение) ═══ -->
+  <AppUpdateSheet v-if="isNativeAndroid && !isInitializing && !connectionError" />
+
+  <!-- ═══ Публичные страницы (без авторизации и layout) ═══ -->
+  <router-view v-if="isPublicRoute" />
 
   <!-- ═══ Offline badge (при потере сети во время работы) ═══ -->
   <Transition name="slide-down">
@@ -347,6 +416,12 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.login-prompt {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+
 /* ── Transitions ── */
 .fade-enter-active,
 .fade-leave-active { transition: opacity 0.35s ease; }
@@ -385,7 +460,8 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(160deg, #e8f4f8 0%, #f0f7ff 50%, #eef6f7 100%);
+  background-color: var(--c-ground);
+  background-image: var(--grad-ground);
   z-index: 1000;
 }
 
@@ -444,7 +520,7 @@ onUnmounted(() => {
 .splash-brand {
   font-size: 28px;
   font-weight: 700;
-  color: #234970;
+  color: var(--c-navy-900);
   letter-spacing: -0.5px;
 }
 
@@ -461,7 +537,7 @@ onUnmounted(() => {
   width: 40%;
   height: 100%;
   border-radius: 4px;
-  background: linear-gradient(90deg, #4EBEC2, #234970);
+  background: linear-gradient(90deg, var(--c-teal-400), var(--c-teal-600));
   animation: loader-slide 1.4s ease-in-out infinite;
 }
 
@@ -475,7 +551,7 @@ onUnmounted(() => {
   margin: 0;
   font-size: 14px;
   font-weight: 400;
-  color: #9CA3AF;
+  color: var(--c-muted-2);
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -520,13 +596,13 @@ onUnmounted(() => {
   margin: 0;
   font-size: 18px;
   font-weight: 700;
-  color: #234970;
+  color: var(--c-navy-900);
 }
 
 .error-desc {
   margin: 0;
   font-size: 14px;
-  color: #6B7280;
+  color: var(--c-muted);
   line-height: 1.6;
 }
 
@@ -535,7 +611,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   padding: 12px 28px;
-  background: linear-gradient(135deg, #4EBEC2, #234970);
+  background: var(--grad-primary);
   color: #fff;
   border: none;
   border-radius: 30px;
@@ -587,5 +663,10 @@ onUnmounted(() => {
 .layout {
   min-height: 100%;
   margin-top: 0 !important;
+}
+
+/* Десктоп: контент правее плавающего сайдбара */
+@media (min-width: 1024px) {
+  .layout { padding-left: calc(var(--sidebar-w) + 18px); }
 }
 </style>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, onUnmounted, watch } from 'vue'
+import { onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
+import { isAxiosError } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
 import { useDuelFlow } from '@/features/duels/composables/useDuelFlow.ts'
 import type { DuelCreatePayload, DuelRoom} from '@/features/duels/types.ts'
@@ -11,6 +12,7 @@ import DuelResult from '@/features/duels/components/DuelResult.vue'
 import CreateDuelModal from '@/features/duels/components/CreateDuelModal.vue'
 import { useHeaderStore } from '@/shared/stores/useHeaderStore.ts'
 import { useNavStore } from '@/shared/stores/useNavStore.ts'
+import { useI18n } from 'vue-i18n'
 
 const route = useRoute()
 const router = useRouter()
@@ -18,6 +20,8 @@ const flow = useDuelFlow()
 const { store } = flow
 const headerStore = useHeaderStore()
 const navStore = useNavStore()
+const { t } = useI18n()
+const arenaRef = ref<InstanceType<typeof DuelArena> | null>(null)
 
 onMounted(() => {
   flow.initView()
@@ -34,7 +38,7 @@ watch(
 
 onBeforeUnmount(() => {
   flow.stopPolling()
-  flow.exitDuel()
+  flow.socket.disconnect()
 })
 
 // Сбрасываем хидер и восстанавливаем нижние табы при уходе с вкладки
@@ -50,7 +54,7 @@ async function handleCreate(payload: DuelCreatePayload) {
     flow.isCreateOpen.value = false
     await router.push(`/duels/${room.id}`)
   } catch {
-    alert('Не удалось создать комнату')
+    alert(t('duels.createFailed'))
   }
 }
 
@@ -63,27 +67,28 @@ async function handleJoin(room: DuelRoom) {
   }
 }
 
+// DuelsPage.vue
 async function handleAnswer(answer: UserAnswerPayload) {
   if (!flow.roomId.value) return
   
   try {
+    // Стор сам применяет следующий вопрос / итог из ответа, сокет лишь дублирует
     const res = await store.submitAnswer(flow.roomId.value, answer)
 
-    // Показываем плашку в хидере в зависимости от правильности ответа
     if (res.is_correct) {
-      headerStore.showNotification('Правильно! 🎉', 'success', 2000)
+      headerStore.showNotification(t('duels.correct'), 'success', 2000)
     } else {
-      headerStore.showNotification('Неверно 😕', 'error', 2000)
-    }
-
-    if (res.final_result) {
-      store.finalResult = res.final_result
-      store.gameState = null
-    } else if (res.question) {
-      store.gameState = { duel: res.duel, question: res.question }
+      headerStore.showNotification(t('duels.wrong'), 'error', 2000)
     }
   } catch (error) {
-    headerStore.showNotification('Ошибка отправки ответа', 'error', 2500)
+    // 409 — ответ уже есть / раунд закрыт: состояние подтянется с сервера.
+    // Остальное (сеть, 422) — ответ не принят, разрешаем отправить снова
+    if (isAxiosError(error) && error.response?.status === 409) {
+      await store.fetchRoom(flow.roomId.value)
+    } else {
+      arenaRef.value?.resetSubmit()
+      headerStore.showNotification(t('duels.submitFailed'), 'error', 2500)
+    }
   }
 }
 </script>
@@ -112,7 +117,7 @@ async function handleAnswer(answer: UserAnswerPayload) {
             :is-creator="store.isCreator"
             :opponent-found="store.opponentFound"
             :is-submitting="store.isSubmitting"
-            @start="store.startRoom(store.activeRoom.id)"
+            @start="flow.startDuel"
             @leave="flow.exitDuel"
           />
         </div>
@@ -120,6 +125,7 @@ async function handleAnswer(answer: UserAnswerPayload) {
         <!-- 3. Сам раунд дуэли (Арена) -->
         <div v-else-if="flow.view.value === 'arena' && store.gameState" key="arena">
           <DuelArena
+            ref="arenaRef"
             :game-state="store.gameState"
             :is-submitting="store.isSubmitting"
             @answer="handleAnswer"
@@ -150,18 +156,19 @@ async function handleAnswer(answer: UserAnswerPayload) {
 <style scoped lang="scss">
 .duels-page {
   min-height: 100vh;
-  background: #f6f6f6;
+  background: transparent;
   display: flex;
   justify-content: center;
   overflow-x: hidden;
 }
 
 .page-body {
-  padding: 20px;
-  padding-top: 80px;   /* под фиксированный Header */
-  padding-bottom: 100px; /* над Navigator */
-  max-width: 900px;
   width: 100%;
+  max-width: 760px;
+  box-sizing: border-box;
+  padding: calc(var(--sat) + 90px) 14px calc(var(--sab) + 120px);
+
+  @media (min-width: 1024px) { padding: 96px 24px 48px; }
 }
 
 /* ── Анимация Slide (как в QuizPage) ── */

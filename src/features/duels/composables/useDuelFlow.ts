@@ -1,7 +1,7 @@
 // src/features/duels/composables/useDuelFlow.ts
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { BsArrowLeft } from '@kalimahapps/vue-icons'
+import BsArrowLeft from '@iconify-vue/solar/alt-arrow-left-linear'
 import { useDuelsStore } from '../store.ts'
 import { useHeaderStore } from '@/shared/stores/useHeaderStore.ts'
 import { useNavStore } from '@/shared/stores/useNavStore.ts'
@@ -11,6 +11,8 @@ import type { DuelGameState, DuelResult, DuelRoom } from '../types.ts'
 import { Capacitor } from '@capacitor/core'
 import { App as CapApp } from '@capacitor/app'
 import type { PluginListenerHandle } from '@capacitor/core'
+import { Modal } from 'ant-design-vue'
+import { useI18n } from 'vue-i18n'
 
 export type DuelView = 'lobby' | 'waiting' | 'arena' | 'result'
 
@@ -21,6 +23,7 @@ export function useDuelFlow() {
     const authStore = useAuthStore()
     const headerStore = useHeaderStore()
     const navStore = useNavStore()
+    const { t } = useI18n()
     let backButtonListener: PluginListenerHandle | null = null
 
     const isCreateOpen = ref(false)
@@ -38,32 +41,64 @@ export function useDuelFlow() {
         return 'waiting'
     })
 
-    async function surrenderDuel() {
-    if (!roomId.value) return
-    try {
-        await store.surrender(roomId.value)
-    } catch (e) {
-        console.error('Ошибка сдачи:', e)
+    function surrenderDuel() {
+        const id = roomId.value
+        if (!id) return
+        Modal.confirm({
+            title: t('duels.surrenderTitle'),
+            content: t('duels.surrenderContent'),
+            okText: t('duels.surrender'),
+            cancelText: t('common.continue'),
+            okButtonProps: { danger: true },
+            async onOk() {
+                try {
+                    await store.surrender(id)
+                } catch (e) {
+                    console.error('Ошибка сдачи:', e)
+                    // Скорее всего дуэль уже завершилась — синхронизируемся с сервером
+                    await store.fetchRoom(id)
+                }
+            },
+        })
     }
+
+    async function startDuel() {
+        if (!roomId.value || !store.opponentFound || store.isSubmitting) return
+        try {
+            await store.startRoom(roomId.value)
+        } catch (e) {
+            console.error('Ошибка старта дуэли:', e)
+            headerStore.showNotification(t('duels.startFailed'), 'error', 2500)
+            await store.fetchRoom(roomId.value)
+        }
     }
 
     // ── WebSocket обработчик ───────────────────────────────────────────────
     function onSocketEvent(event: DuelSocketEvent) {
         if (event.type === 'room_state' && event.room) {
-        store.activeRoom = event.room as unknown as DuelRoom
+            const room = event.room as unknown as DuelRoom
+            store.applyRoom(room)
+            // Финиш без итогов (например, переподключение) — догружаем результат,
+            // иначе view = 'result', а показать нечего
+            if (room.status === 'finished' && !store.finalResult) {
+                store.fetchResult(room.id).catch(() => {})
+            }
         } else if (event.type === 'game_state' && event.state) {
-        store.gameState = event.state as unknown as DuelGameState
-        store.activeRoom = store.gameState.duel
+            const state = event.state as unknown as DuelGameState
+            store.applyRoundUpdate(state.duel, state.question)
         } else if (event.type === 'round_changed' && event.duel && event.question) {
-        store.activeRoom = event.duel as unknown as DuelRoom
-        store.gameState = {
-            duel: store.activeRoom,
-            question: event.question as unknown as DuelGameState['question'],
-        }
+            store.applyRoundUpdate(
+                event.duel as unknown as DuelRoom,
+                event.question as unknown as DuelGameState['question'],
+            )
         } else if (event.type === 'duel_finished' && event.duel && event.result) {
-        store.activeRoom = event.duel as unknown as DuelRoom
-        store.finalResult = event.result as unknown as DuelResult
-        store.gameState = null
+            store.applyRoundUpdate(
+                event.duel as unknown as DuelRoom,
+                null,
+                event.result as unknown as DuelResult,
+            )
+        } else if (event.type === 'answer_received' && event.duel) {
+            store.applyRoundUpdate(event.duel as unknown as DuelRoom)
         }
     }
 
@@ -71,8 +106,12 @@ export function useDuelFlow() {
 
     onMounted(async () => {
     if (Capacitor.isNativePlatform()) {
+        // Так же, как кнопка «назад» в шапке: из арены — сдаться, а не молча уйти
+        // (иначе дуэль остаётся active и соперник ждёт таймаутов)
         backButtonListener = await CapApp.addListener('backButton', () => {
-        if (roomId.value !== null) {
+        if (view.value === 'arena') {
+            surrenderDuel()
+        } else if (roomId.value !== null) {
             exitDuel()
         } else {
             router.back()
@@ -96,7 +135,7 @@ export function useDuelFlow() {
     if (currentView === 'waiting') {
         const actions: any[] = [
         {
-            label: 'Выйти',
+            label: t('duels.leave'),
             variant: 'default',
             icon: BsArrowLeft,
             onClick: () => exitDuel(),
@@ -106,19 +145,11 @@ export function useDuelFlow() {
         // Если текущий пользователь — создатель комнаты:
         if (store.isCreator) {
         actions.push({
-            label: store.isSubmitting ? 'Запуск...' : 'Начать дуэль',
+            label: store.isSubmitting ? t('duels.starting') : t('duels.start'),
             variant: 'primary',
             // Кнопка неактивна, пока соперник не найден или идет отправка
             disabled: !store.opponentFound || store.isSubmitting,
-            onClick: async () => {
-            if (roomId.value && store.opponentFound && !store.isSubmitting) {
-                try {
-                await store.startRoom(roomId.value)
-                } catch (e) {
-                console.error('Ошибка старта дуэли:', e)
-                }
-            }
-            },
+            onClick: () => startDuel(),
         })
         }
 
@@ -126,12 +157,12 @@ export function useDuelFlow() {
     } else if (currentView === 'arena') {
         navStore.showActions([
         {
-            label: 'Сдаться',
+            label: t('duels.surrender'),
             variant: 'default',
             onClick: () => surrenderDuel(),
         },
         {
-            label: 'Ответить',
+            label: t('quiz.answer'),
             variant: 'primary',
             disabled: true,
             onClick: () => window.dispatchEvent(new Event('duel-submit-answer')),
@@ -140,7 +171,7 @@ export function useDuelFlow() {
     } else if (currentView === 'result') {
         navStore.showActions([
         {
-            label: 'К дуэлям',
+            label: t('duels.toDuels'),
             variant: 'primary',
             onClick: () => exitDuel(),
         },
@@ -164,58 +195,24 @@ export function useDuelFlow() {
 
     // ── Синхронизация Header и Bottom Navigator ────────────────────────────
     watch(
-        view,
-        (currentView) => {
-        if (currentView === 'lobby') {
-            headerStore.setTitle('Дуэли')
-            headerStore.setLeftAction(null)
-            headerStore.setRightAction(null)
-            headerStore.hideActions()
-            navStore.showTabs()
-        } else {
-            headerStore.setTitle(store.activeRoom?.quiz_title ?? 'Дуэль')
-            headerStore.setLeftAction({
-            icon: BsArrowLeft,
-            onClick: () => exitDuel(),
-            })
-            headerStore.hideActions()
-
-            if (currentView === 'waiting') {
-            navStore.showActions([
-                {
-                label: 'Выйти',
-                variant: 'default',
-                icon: BsArrowLeft,
-                onClick: () => exitDuel(),
-                },
-            ])
-            } else if (currentView === 'arena') {
-            navStore.showActions([
-                {
-                label: 'Сдаться',
-                variant: 'default',
-                onClick: () => exitDuel(),
-                },
-                {
-                label: 'Ответить',
-                variant: 'primary',
-                disabled: true,
-                onClick: () => window.dispatchEvent(new Event('duel-submit-answer')),
-                },
-            ])
-            } else if (currentView === 'result') {
-            navStore.showActions([
-                {
-                label: 'К дуэлям',
-                variant: 'primary',
-                onClick: () => exitDuel(),
-                },
-            ])
-            }
-        }
-        },
-        { immediate: true }
-    )
+            view,
+            (currentView) => {
+                if (currentView === 'lobby') {
+                    headerStore.setTitle(t('duels.title'))
+                    headerStore.setLeftAction(null)
+                    headerStore.setRightAction(null)
+                    headerStore.hideActions()
+                } else {
+                    headerStore.setTitle(store.activeRoom?.quiz_title ?? t('duels.duel'))
+                    headerStore.setLeftAction({
+                        icon: BsArrowLeft,
+                        onClick: () => (currentView === 'arena' ? surrenderDuel() : exitDuel()),
+                    })
+                    headerStore.hideActions()
+                }
+            },
+            { immediate: true }
+        )
 
     // ── Роутинг & Инициализация ───────────────────────────────────────────
     async function initView() {
@@ -229,7 +226,7 @@ export function useDuelFlow() {
         }
 
         await store.fetchRoom(roomId.value)
-        socket.connect(roomId.value, authStore.accessToken)
+        socket.connect(roomId.value, () => authStore.accessToken)
 
         pollingTimer = setInterval(() => {
         if (!socket.isConnected.value && roomId.value) {
@@ -250,9 +247,11 @@ export function useDuelFlow() {
         socket.disconnect()
 
         const currentId = roomId.value
+        // Покинуть можно только комнату в лобби; из finished/cancelled просто уходим
+        const canLeave = ['waiting', 'ready'].includes(store.activeRoom?.status ?? '')
         store.resetRoomState()
 
-        if (currentId) {
+        if (currentId && canLeave) {
             try {
             await store.leaveRoom(currentId)
             } catch (e) {
@@ -278,5 +277,7 @@ export function useDuelFlow() {
         initView,
         stopPolling,
         exitDuel,
+        startDuel,
+        socket,
     }
 }
