@@ -13,6 +13,8 @@ import WeeklyChart from '@/features/mainPage/home/WeeklyChart.vue'
 import ContinueList from '@/features/mainPage/home/ContinueList.vue'
 import RankCard from '@/features/mainPage/home/RankCard.vue'
 import LeagueCard from '@/features/league/components/LeagueCard.vue'
+import ExamPrepCard from '@/features/examPrep/components/ExamPrepCard.vue'
+import { useExamPrepStore } from '@/features/examPrep/store.ts'
 import { useLeagueStore } from '@/features/league/store.ts'
 import ProBanner from '@/features/subscription/ProBanner.vue'
 import GuestBanner from '@/features/auth/GuestBanner.vue'
@@ -34,6 +36,7 @@ const statStore = useStats()
 const leadersStore = useLeadersStore()
 const classroomStore = useClassroomStore()
 const leagueStore = useLeagueStore()
+const examPrepStore = useExamPrepStore()
 const authStore = useAuthStore()
 // Гостю лига, классы и вызов дня закрыты — не запрашиваем их
 const isGuest = computed(() => authStore.isGuest)
@@ -64,6 +67,7 @@ onMounted(async () => {
     statStore.fetchStats(),
     statStore.fetchAttemptsHistory(0, 8),
     leadersStore.fetchLeaders(),
+    examPrepStore.fetchProfile(),
     ...(isGuest.value ? [] : [
       leagueStore.fetchLeague(),
       classroomStore.fetchAll(),
@@ -88,6 +92,8 @@ onUnmounted(() => {
         <GuestBanner v-if="isGuest" />
         <div v-if="isLoading" class="ui-skeleton home__skeleton-hero" />
         <TodayHero v-else :assignment="assignment" :daily="daily" />
+        <!-- Не загрузилось — не предлагаем настраивать заново -->
+        <ExamPrepCard v-if="!isLoading && examPrepStore.isProfileLoaded" :profile="examPrepStore.profile" />
 
         <!-- Метрики (на десктопе — в правой колонке) -->
         <div class="stats home__stats-mobile">
