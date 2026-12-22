@@ -34,6 +34,7 @@ const props = defineProps<{
   mode?: QuizMode
   questionLimit?: number
   clusterId?: number | null
+  goal?: number              // занятие по плану: закончить после стольких ответов
 }>()
 
 const emit = defineEmits<{
@@ -73,6 +74,11 @@ const stopTimer = () => {
   if (timerHandle) clearInterval(timerHandle)
 }
 
+// ── Прогресс: в быстром тесте и занятии по плану число вопросов известно ───────
+const totalToAnswer  = computed(() => props.goal ?? (props.mode === 'exam' ? props.questionLimit : undefined))
+const questionNumber = computed(() => answeredCount.value + (phase.value === 'answering' ? 1 : 0))
+const isGoalReached  = computed(() => props.goal !== undefined && answeredCount.value >= props.goal)
+
 // ── Есть ли выбранный ответ ────────────────────────────────────────────────────
 const hasAnswer = computed(() => {
   const a = currentAnswer.value
@@ -85,6 +91,15 @@ const hasAnswer = computed(() => {
 
 // ── Синхронизируем кнопку в навбаре ───────────────────────────────────────────
 const syncNavButton = () => {
+  if (finished.value && props.goal !== undefined) {
+    navStore.updateAction(1, {
+      label:    t('examPrep.backToPlan'),
+      disabled: false,
+      onClick:  () => emit('finish'),
+    })
+    return
+  }
+
   if (showingContext.value) {
     navStore.updateAction(1, {
       label:    t('common.continue'),
@@ -109,7 +124,7 @@ const syncNavButton = () => {
   }
 }
 
-watch([hasAnswer, phase, showingContext], syncNavButton)
+watch([hasAnswer, phase, showingContext, finished], syncNavButton)
 
 // ── Построить правильный UserAnswerPayload ─────────────────────────────────────
 const buildAnswerPayload = (): UserAnswerPayload | null => {
@@ -131,13 +146,25 @@ const buildAnswerPayload = (): UserAnswerPayload | null => {
   }
 }
 
+// ── Первый вопрос ───────────────────────────────────────────────────────────────
+const fetchFirstQuestion = async () => {
+  const start = () => quizStore.startQuiz(props.quiz.id, props.context?.id, props.mode ?? 'practice', props.questionLimit, props.clusterId ?? undefined)
+  try {
+    return await start()
+  } catch (e: any) {
+    // В прошлой попытке вопросов не осталось: сервер закрыл её, следующий запрос начнёт новую
+    if (props.goal !== undefined && e?.response?.status === 404) return await start()
+    throw e
+  }
+}
+
 // ── Начать тест после прочтения контекста ──────────────────────────────────────
 const startAfterContext = async () => {
   showingContext.value = false
   loading.value = true
 
   try {
-    currentQuestion.value = await quizStore.startQuiz(props.quiz.id, props.context?.id, props.mode ?? 'practice', props.questionLimit, props.clusterId ?? undefined)
+    currentQuestion.value = await fetchFirstQuestion()
     console.log("question", currentQuestion.value)
   } catch (e) {
     console.error('Не удалось начать квиз', e)
@@ -161,7 +188,7 @@ onMounted(async () => {
 
   // Без контекста — сразу стартуем
   try {
-    currentQuestion.value = await quizStore.startQuiz(props.quiz.id, undefined, props.mode ?? 'practice', props.questionLimit, props.clusterId ?? undefined)
+    currentQuestion.value = await fetchFirstQuestion()
     console.log("question", currentQuestion.value)
   } catch (e) {
     console.error('Не удалось начать квиз', e)
@@ -232,6 +259,8 @@ const submitOrNext = async () => {
     }
 
     // ── Фаза 2: перейти к следующему вопросу ─────────────────────────────────────
+  } else if (isGoalReached.value) {
+    finishQuiz()
   } else {
     try {
       const next = await quizStore.nextQuestion(currentQuestion.value.attempt.quiz_attempt_id)
@@ -267,7 +296,7 @@ const finishQuiz = () => {
       <span class="finish__icon finish__icon--muted"><SadIcon /></span>
       <h2 class="finish__title">{{ t('quiz.cantStart') }}</h2>
       <p class="finish__sub">{{ t('quiz.cantStartDesc') }}</p>
-      <button type="button" class="ui-btn ui-btn--primary ui-btn--block" @click="emit('finish')">{{ t('quiz.backToList') }}</button>
+      <button type="button" class="ui-btn ui-btn--primary ui-btn--block" @click="emit('finish')">{{ goal !== undefined ? t('examPrep.backToPlan') : t('quiz.backToList') }}</button>
     </div>
 
     <!-- Экран чтения контекста перед стартом -->
@@ -331,6 +360,14 @@ const finishQuiz = () => {
         <button type="button" class="ui-btn ui-btn--primary ui-btn--block" @click="emit('finish')">{{ t('quiz.backToQuiz') }}</button>
       </template>
 
+      <!-- Занятие по плану -->
+      <template v-else-if="goal !== undefined">
+        <span class="finish__icon"><DoneIcon /></span>
+        <h2 class="finish__title">{{ isGoalReached ? t('examPrep.taskDone') : t('examPrep.taskNoQuestions') }}</h2>
+        <p class="finish__sub">{{ t('examPrep.taskResult', { n: correctCount, m: answeredCount }) }}</p>
+        <button type="button" class="ui-btn ui-btn--primary ui-btn--block" @click="emit('finish')">{{ t('examPrep.backToPlan') }}</button>
+      </template>
+
       <!-- Practice mode: простой финиш -->
       <template v-else>
         <span class="finish__icon"><DoneIcon /></span>
@@ -343,14 +380,14 @@ const finishQuiz = () => {
     <!-- Тест -->
     <template v-else-if="currentQuestion">
 
-      <!-- Прогресс-бар и счётчик для быстрого теста -->
-      <div v-if="props.mode === 'exam' && props.questionLimit" class="exam-progress">
+      <!-- Прогресс-бар и счётчик для быстрого теста и занятия по плану -->
+      <div v-if="totalToAnswer" class="exam-progress">
         <div class="exam-progress__info">
-          <span class="exam-progress__label">{{ t('quiz.questionNofM', { n: answeredCount + 1, m: props.questionLimit }) }}</span>
+          <span class="exam-progress__label">{{ t('quiz.questionNofM', { n: questionNumber, m: totalToAnswer }) }}</span>
           <span class="ui-chip ui-chip--teal"><CheckIcon />{{ correctCount }}</span>
         </div>
         <div class="ui-progress">
-          <div class="ui-progress__fill" :style="{ width: ((answeredCount) / props.questionLimit * 100) + '%' }" />
+          <div class="ui-progress__fill" :style="{ width: (answeredCount / totalToAnswer * 100) + '%' }" />
         </div>
       </div>
 

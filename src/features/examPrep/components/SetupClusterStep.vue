@@ -28,7 +28,7 @@ const examName = useExamName()
         <b>{{ examName(c) }}</b>
         <CheckIcon v-if="c.id === selectedId" class="cluster__check" />
       </span>
-      <span class="cluster__subjects">
+      <span v-if="c.subjects.length" class="cluster__subjects">
         <span v-for="s in c.subjects" :key="s.id" class="ui-chip">{{ examName(s) }}</span>
       </span>
     </button>

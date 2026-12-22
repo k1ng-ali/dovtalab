@@ -25,7 +25,9 @@ const examName = useExamName()
 const query = ref('')
 const showOther = ref(false)
 
-const normalize = (s: string) => s.toLowerCase().replace(/ё/g, 'е').trim()
+// Таджикские буквы есть не на каждой клавиатуре: «точики» должно находить «тоҷикӣ»
+const LETTERS: Record<string, string> = { ё: 'е', ӣ: 'и', ӯ: 'у', ғ: 'г', қ: 'к', ҳ: 'х', ҷ: 'ч' }
+const normalize = (s: string) => s.toLowerCase().replace(/[ёӣӯғқҳҷ]/g, c => LETTERS[c]!).trim()
 const isSelected = (d: ExamDirection) => props.selected.some(s => s.id === d.id)
 const isForeign = (d: ExamDirection) => d.exam_cluster_id !== props.clusterId
 // Лимит не мешает нажать на чужой кластер: там выбор начинается заново

@@ -51,3 +51,37 @@ export interface ExamProfile {
   directions: ExamDirection[]     // в порядке выбора
   needs_update: boolean           // справочник изменился — выбор нужно обновить
 }
+
+export interface ExamSubjectScore {
+  subject_id: number
+  answers: number                 // учтено ответов на новые вопросы
+  accuracy: number | null         // доля верных 0–1; null — ответов меньше min_answers
+}
+
+export interface ExamDirectionScore {
+  direction_id: number
+  score: number | null            // null — нет оценки ни по одному предмету
+  max_score: number               // максимум по учтённым предметам
+  full_score: number              // максимум по всем предметам; меньше 500 — есть отдельное испытание
+  missing_subject_ids: number[]   // предметы, которые пока не учтены
+}
+
+/** Примерный балл сейчас */
+export interface ExamScore {
+  min_answers: number
+  subjects: ExamSubjectScore[]
+  directions: ExamDirectionScore[]
+}
+
+export interface ExamPlanTask {
+  kind: 'review' | 'learn'        // повторить ошибки | вопросы по предмету
+  subject_id: number | null       // у review — null
+  quiz_hash: string | null        // какой квиз открыть
+  done: number
+  target: number
+}
+
+/** План на сегодня; пусто — квизов в кластере ещё нет */
+export interface ExamPlan {
+  tasks: ExamPlanTask[]
+}

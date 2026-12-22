@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Подготовка к ММТ: первичная настройка (кластер → направления → проверка) или мои предметы.
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core'
@@ -8,6 +8,7 @@ import BsArrowLeft from '@iconify-vue/solar/alt-arrow-left-linear'
 import CapIcon from '@iconify-vue/solar/square-academic-cap-linear'
 import DangerIcon from '@iconify-vue/solar/danger-triangle-linear'
 import ClusterSwitchSheet from '@/features/examPrep/components/ClusterSwitchSheet.vue'
+import ExamPlanCard from '@/features/examPrep/components/ExamPlanCard.vue'
 import ExamSummary from '@/features/examPrep/components/ExamSummary.vue'
 import SetupClusterStep from '@/features/examPrep/components/SetupClusterStep.vue'
 import SetupDirectionsStep from '@/features/examPrep/components/SetupDirectionsStep.vue'
@@ -35,8 +36,15 @@ async function load() {
   view.value = 'loading'
   await store.fetchProfile()
   if (!store.isProfileLoaded) view.value = 'error'
-  else if (store.profile) view.value = 'overview'
-  else await openSetup()
+  else if (store.profile) {
+    showOverview()
+  } else await openSetup()
+}
+
+function showOverview() {
+  view.value = 'overview'
+  store.fetchPlan()
+  store.fetchScore()
 }
 
 async function openSetup() {
@@ -58,7 +66,8 @@ onMounted(() => {
   load()
 })
 
-onUnmounted(() => {
+// До размонтирования: следующая страница настраивает шапку и кнопки уже в setup
+onBeforeUnmount(() => {
   headerStore.reset()
   navStore.showTabs()
 })
@@ -83,7 +92,7 @@ async function submit() {
   if (store.isSubmitting) return
   try {
     await setup.save()
-    view.value = 'overview'
+    showOverview()
     headerStore.showNotification(t('examPrep.saved'), 'success', 2000)
   } catch (e: any) {
     // Справочник поменялся, пока выбирали: берём свежий и просим проверить выбор.
@@ -191,10 +200,12 @@ watch([step, view], () => window.scrollTo({ top: 0 }))
           <span>{{ t('examPrep.needsUpdate') }}</span>
           <b>{{ t('examPrep.change') }}</b>
         </button>
+        <ExamPlanCard v-if="store.plan?.tasks.length" :plan="store.plan" :subjects="store.profile.cluster.subjects" />
         <ExamSummary
             interactive
             :cluster="store.profile.cluster"
             :directions="store.profile.directions"
+            :score="store.score"
             @edit="openSetup"
             @open-subject="openSubject"
         />

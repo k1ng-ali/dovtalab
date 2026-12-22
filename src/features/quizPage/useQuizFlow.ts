@@ -11,6 +11,8 @@ const selectedContext = ref<ContextIn | null>(null)
 const selectedMode   = ref<QuizMode>("practice")
 const examQuestionLimit = ref<number>(15)
 const selectedClusterId = ref<number | null>(null)
+// Занятие по плану: сколько вопросов ответить и куда вернуться
+const session = ref<{ goal: number, returnTo: string } | null>(null)
 
 
 // Флаг загрузки при deep-link
@@ -58,7 +60,27 @@ export function useQuizFlow() {
         view.value = "quiz"
     }
 
+    /** Занятие по плану: сразу к вопросам. false — квиз не открылся. */
+    const openSession = async (hashCode: string, mode: QuizMode, goal: number, returnTo: string) => {
+        let quiz: QuizIn | undefined
+        try {
+            const { data } = await api.getQuizByHash(hashCode)
+            quiz = data.find(q => q.hash_code === hashCode)
+        } catch {
+            return false
+        }
+        if (!quiz) return false
+        selectedQuiz.value      = quiz
+        selectedContext.value   = null
+        selectedMode.value      = mode
+        selectedClusterId.value = null
+        session.value           = { goal, returnTo }
+        view.value              = "quiz"
+        return true
+    }
+
     const backToList = () => {
+        session.value         = null
         view.value            = "list"
         selectedQuiz.value    = null
         selectedContext.value = null
@@ -108,11 +130,13 @@ export function useQuizFlow() {
         selectedMode,
         examQuestionLimit,
         selectedClusterId,
+        session,
         isLoadingByHash,
         hashNotFound,
         startLabel,
         openInfo,
         openInfoByHash,
+        openSession,
         openQuiz,
         backToList,
         backToInfo,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onMounted, onUnmounted, watch} from 'vue'
+import {onBeforeUnmount, onMounted, onUnmounted, watch} from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BsArrowLeft from '@iconify-vue/solar/alt-arrow-left-linear'
 import MdOutlinedMenuBook from '@iconify-vue/solar/notebook-linear'
@@ -20,6 +20,12 @@ const navStore    = useNavStore()
 const headerStore = useHeaderStore()
 const flow        = useQuizFlow()
 const { t }       = useI18n()
+
+// Из вопросов: занятие по плану возвращает к плану, обычный тест — к описанию
+const leaveQuiz = () => {
+  if (flow.session.value) router.push(flow.session.value.returnTo)
+  else flow.backToInfo()
+}
 
 // ── Синхронизируем header и navigator при смене экрана ────────────────────────
 
@@ -60,7 +66,7 @@ watch(
         headerStore.setTitle(flow.selectedQuiz.value?.title ?? "")
         headerStore.setLeftAction({
           icon: BsArrowLeft,
-          onClick: () => flow.backToInfo(),
+          onClick: leaveQuiz,
         })
         headerStore.hideActions()
 
@@ -84,7 +90,7 @@ watch(
             label: t('common.back'),
             icon: BsArrowLeft,
             variant: "default",
-            onClick: () => flow.backToInfo(),
+            onClick: leaveQuiz,
           },
           {
             label: t('quiz.answer'),
@@ -117,7 +123,12 @@ onMounted(async () => {
     }
   }
 })
-onUnmounted(() => headerStore.reset())
+// До размонтирования: следующая страница настраивает шапку уже в setup
+onBeforeUnmount(() => headerStore.reset())
+onUnmounted(() => {
+  // Занятие по плану не остаётся открытым во вкладке тестов
+  if (flow.session.value) flow.backToList()
+})
 </script>
 
 <template>
@@ -154,7 +165,8 @@ onUnmounted(() => headerStore.reset())
               :mode="flow.selectedMode.value"
               :question-limit="flow.selectedMode.value === 'exam' ? flow.examQuestionLimit.value : undefined"
               :cluster-id="flow.selectedClusterId.value"
-              @finish="flow.backToInfo"
+              :goal="flow.session.value?.goal"
+              @finish="leaveQuiz"
           />
         </div>
 

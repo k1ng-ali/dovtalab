@@ -67,7 +67,10 @@ onMounted(async () => {
     statStore.fetchStats(),
     statStore.fetchAttemptsHistory(0, 8),
     leadersStore.fetchLeaders(),
-    examPrepStore.fetchProfile(),
+    examPrepStore.fetchProfile().then(() => {   // балл и план не задерживают экран
+      examPrepStore.fetchScore()
+      examPrepStore.fetchPlan()
+    }),
     ...(isGuest.value ? [] : [
       leagueStore.fetchLeague(),
       classroomStore.fetchAll(),
@@ -93,7 +96,12 @@ onUnmounted(() => {
         <div v-if="isLoading" class="ui-skeleton home__skeleton-hero" />
         <TodayHero v-else :assignment="assignment" :daily="daily" />
         <!-- Не загрузилось — не предлагаем настраивать заново -->
-        <ExamPrepCard v-if="!isLoading && examPrepStore.isProfileLoaded" :profile="examPrepStore.profile" />
+        <ExamPrepCard
+            v-if="!isLoading && examPrepStore.isProfileLoaded"
+            :profile="examPrepStore.profile"
+            :score="examPrepStore.score"
+            :plan="examPrepStore.plan"
+        />
 
         <!-- Метрики (на десктопе — в правой колонке) -->
         <div class="stats home__stats-mobile">
