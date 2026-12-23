@@ -12,6 +12,8 @@ import type {
 } from '@/features/quizPage/types.ts'
 import { useQuiz }    from '@/features/quizPage/store.ts'
 import { useNavStore } from '@/shared/stores/useNavStore'
+import { useAuthStore } from '@/features/auth/store.ts'
+import { useAchievementsStore } from '@/features/achievements/store.ts'
 
 import SingleChoice   from './questions/SingleChoice.vue'
 import MultipleChoice from './questions/MultipleChoice.vue'
@@ -44,6 +46,8 @@ const emit = defineEmits<{
 const quizStore = useQuiz()
 const navStore  = useNavStore()
 const headerStore = useHeaderStore()
+const authStore = useAuthStore()
+const achievementsStore = useAchievementsStore()
 const { t } = useI18n()
 
 // ── Состояние ──────────────────────────────────────────────────────────────────
@@ -279,6 +283,8 @@ const submitOrNext = async () => {
 const finishQuiz = () => {
   stopTimer()
   finished.value = true
+  // Сервер выдаёт ачивку при завершении попытки — окно откроется поверх результата
+  if (!authStore.isGuest) achievementsStore.checkNew()
 }
 </script>
 

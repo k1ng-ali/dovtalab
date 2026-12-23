@@ -13,6 +13,7 @@ import { useAuthStore } from '@/features/auth/store.ts'
 import LogoutIcon from '@iconify-vue/solar/logout-2-linear'
 import TrashIcon from '@iconify-vue/solar/trash-bin-trash-linear'
 import PassportIcon from '@iconify-vue/solar/passport-linear'
+import MedalIcon from '@iconify-vue/solar/medal-ribbon-star-linear'
 import ClassesIcon from '@iconify-vue/solar/square-academic-cap-linear'
 import TimerIcon from '@iconify-vue/solar/stopwatch-linear'
 import GlobeIcon from '@iconify-vue/solar/globus-linear'
@@ -163,6 +164,14 @@ const avatarError = ref(false)
           <span class="link__text">
             <b>{{ $t('passport.my') }}</b>
             <span>{{ $t('passport.shareProfile') }}</span>
+          </span>
+          <ArrowRight class="link__arrow" />
+        </button>
+        <button type="button" class="ui-row link" @click="router.push('/achievements')">
+          <span class="ui-tile-icon link__icon"><MedalIcon /></span>
+          <span class="link__text">
+            <b>{{ $t('achievements.title') }}</b>
+            <span>{{ $t('achievements.profileHint') }}</span>
           </span>
           <ArrowRight class="link__arrow" />
         </button>

@@ -1,3 +1,5 @@
+import type { LevelBadge, NextLevelBadge } from "@/features/achievements/types.ts"
+
 export type MasteryLevel = "not_started" | "weak" | "learning" | "strong"
 
 export interface KnowledgeMapItem {
@@ -32,4 +34,6 @@ export interface KnowledgeMapResponse {
     topics: KnowledgeMapItem[]
     summary: KnowledgeMapSummary
     skill_level: SkillLevel | null
+    level_badge: LevelBadge | null
+    next_level_badge: NextLevelBadge | null
 }

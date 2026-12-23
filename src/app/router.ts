@@ -11,6 +11,7 @@ const PrivacyPage = () => import("@/pages/PrivacyPage/PrivacyPage.vue");
 const DeleteAccountPage = () => import("@/pages/DeleteAccountPage/DeleteAccountPage.vue");
 const ClassesPage = () => import("@/pages/ClassesPage/ClassesPage.vue");
 const AssignmentPage = () => import("@/pages/AssignmentPage/AssignmentPage.vue");
+const AchievementsPage = () => import("@/pages/AchievementsPage/AchievementsPage.vue");
 const ExamPrepPage = () => import("@/pages/ExamPrepPage/ExamPrepPage.vue");
 const ConnectPage = () => import("@/pages/ConnectPage/ConnectPage.vue");
 const ConnectionsPage = () => import("@/pages/ConnectionsPage/ConnectionsPage.vue");
@@ -26,6 +27,8 @@ const router = createRouter({
         {path: '/leaders', component: LeaderPage},
         // Недельная лига: группа до 30 игроков своего уровня
         {path: '/league', component: LeaguePage, meta: {members: true}},
+        // Достижения: подтверждённые уровни знаний и бейджи
+        {path: '/achievements', component: AchievementsPage, meta: {members: true}},
         // Подготовка к ММТ: кластер, направления, предметы (доступна и гостям)
         {path: '/prep', component: ExamPrepPage},
         {path: '/daily', component: DailyChallengePage, meta: {members: true}},

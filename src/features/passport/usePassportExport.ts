@@ -8,74 +8,51 @@ import i18n from '@/shared/i18n'
 
 const { t } = i18n.global
 
-// Fallback-аватар — та же иконка что в PassportCard, как data URL
-const FALLBACK_AVATAR_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 130" width="110" height="130">
-  <rect width="110" height="130" rx="10" fill="#2A4060"/>
-  <circle cx="55" cy="45" r="22" fill="#C8A84B" opacity="0.9"/>
-  <path d="M10 118 C10 88 100 88 100 118" fill="#C8A84B" opacity="0.9"/>
-</svg>`
-const FALLBACK_AVATAR_URL = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(FALLBACK_AVATAR_SVG)}`
-
-/**
- * Скачивает аватар через прокси-эндпоинт бэкенда (обход CORS t.me).
- * При любой ошибке возвращает fallback data URL.
- */
-async function fetchAvatarViaProxy(): Promise<string> {
+/** Аватар через прокси-эндпоинт бэкенда (обход CORS t.me). null — не загрузился. */
+async function fetchAvatarViaProxy(): Promise<string | null> {
     try {
         const resp = await http.get('/users/me/avatar-proxy', {
             responseType: 'blob',
         })
-        return new Promise((resolve) => {
+        return await new Promise((resolve) => {
             const reader = new FileReader()
             reader.onload  = () => resolve(reader.result as string)
-            reader.onerror = () => resolve(FALLBACK_AVATAR_URL)
+            reader.onerror = () => resolve(null)
             reader.readAsDataURL(resp.data)
         })
     } catch {
-        return FALLBACK_AVATAR_URL
+        return null
     }
 }
 
-/**
- * Заменяет src аватара в клоне на data URL через прокси.
- * При любой ошибке подставляет fallback-иконку.
- * Также фиксирует размеры fallback-блока если реального фото нет.
- */
+/** Фото в копии карточки — data URL: чужую картинку html2canvas нарисовать не может. */
 async function inlineAvatar(root: HTMLElement): Promise<void> {
-    // Случай 1: есть реальное фото — заменяем src на проксированный data URL
-    const avatarImg = root.querySelector<HTMLImageElement>('img.passport__avatar')
-    if (avatarImg) {
-        const src = avatarImg.getAttribute('src') || ''
-        if (src && !src.startsWith('data:') && !src.startsWith('blob:')) {
-            avatarImg.src = await fetchAvatarViaProxy()
-        }
-        avatarImg.style.width        = '110px'
-        avatarImg.style.height       = '130px'
-        avatarImg.style.objectFit    = 'cover'
-        avatarImg.style.borderRadius = '10px'
-        avatarImg.style.display      = 'block'
-        avatarImg.style.flexShrink   = '0'
+    const avatar = root.querySelector<HTMLElement>('[data-avatar]')
+    if (!avatar) return
+    const url = await fetchAvatarViaProxy()
+    if (url) {
+        avatar.style.backgroundImage = `url("${url}")`
         return
     }
+    // Без фото — первая буква имени
+    avatar.style.backgroundImage = 'none'
+    avatar.style.fontWeight = '800'
+    avatar.textContent = root.querySelector('.passport__name')?.textContent?.trim()[0] ?? ''
+}
 
-    // Случай 2: нет фото — фиксируем размер fallback-div
-    const fallbackDiv = root.querySelector<HTMLElement>('.passport__avatar--fallback')
-    if (fallbackDiv) {
-        fallbackDiv.style.width        = '110px'
-        fallbackDiv.style.height       = '130px'
-        fallbackDiv.style.minWidth     = '110px'
-        fallbackDiv.style.borderRadius = '10px'
-        fallbackDiv.style.flexShrink   = '0'
-        fallbackDiv.style.display      = 'flex'
-        fallbackDiv.style.alignItems   = 'center'
-        fallbackDiv.style.justifyContent = 'center'
-
-        const icon = fallbackDiv.querySelector<HTMLImageElement>('img')
-        if (icon) {
-            icon.style.width  = '56px'
-            icon.style.height = '56px'
-        }
-    }
+/**
+ * Иконки @iconify-vue хранят контур в CSS-классах (d: path(…)), и на снимке пропадают.
+ * В копии карточки переносим контур и цвет в атрибуты.
+ */
+function inlineIcons(root: HTMLElement): void {
+    root.querySelectorAll<SVGPathElement>('svg path:not([d])').forEach((path) => {
+        const style = getComputedStyle(path)
+        const d = style.getPropertyValue('d').match(/^path\("(.+)"\)$/)?.[1]
+        if (!d) return
+        path.setAttribute('d', d)
+        path.setAttribute('fill', style.fill)
+        path.setAttribute('opacity', style.opacity)
+    })
 }
 
 export function usePassportExport() {
@@ -91,11 +68,13 @@ export function usePassportExport() {
         document.body.appendChild(clone)
 
         try {
-            // Заменяем только аватар — через наш прокси
             await inlineAvatar(clone)
+            inlineIcons(clone)
+            // Углы прямые: мессенджеры жмут фото в JPEG, и прозрачные уголки стали бы чёрными
+            clone.querySelector<HTMLElement>('.passport')?.style.setProperty('border-radius', '0')
 
             const canvas = await html2canvas(clone, {
-                scale: 3,
+                scale: 2,   // 540×675 → 1080×1350
                 useCORS: false,
                 allowTaint: false,
                 backgroundColor: null,

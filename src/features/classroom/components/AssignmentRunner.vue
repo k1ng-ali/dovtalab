@@ -14,6 +14,7 @@ import SingleChoice from '@/features/quizPage/quiz/questions/SingleChoice.vue'
 import MultipleChoice from '@/features/quizPage/quiz/questions/MultipleChoice.vue'
 import Matching from '@/features/quizPage/quiz/questions/Matching.vue'
 import InputQuestion from '@/features/quizPage/quiz/questions/InputQuestion.vue'
+import { useAchievementsStore } from '@/features/achievements/store.ts'
 import type { AttemptResult, QuestionPublic, UserAnswerPayload } from '@/features/quizPage/types.ts'
 import type { AssignmentFinish, StudentAssignment } from '../types.ts'
 
@@ -27,6 +28,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const achievementsStore = useAchievementsStore()
 const navStore = useNavStore()
 const headerStore = useHeaderStore()
 
@@ -214,6 +216,8 @@ async function finish() {
   try {
     const { data } = await api.finishAssignment(props.assignment.id)
     emit('finished', data)
+    // Задание — тоже попытка: за неё могли выдать ачивку
+    achievementsStore.checkNew()
   } catch {
     emit('finished', null)
   }

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, watch, nextTick, onMounted, computed } from 'vue'
+import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { message } from 'ant-design-vue'
 import PassportCard from './PassportCard.vue'
+import { CARD_HEIGHT, CARD_WIDTH } from './types'
 import { usePassport } from './usePassport'
 import { usePassportExport } from './usePassportExport'
 import { useI18n } from 'vue-i18n'
@@ -19,47 +20,28 @@ const { exporting, share, download } = usePassportExport()
 const cardWrapRef = ref<HTMLElement | null>(null)
 const previewRef  = ref<HTMLElement | null>(null)
 const scale       = ref(1)
-// Реальная высота карточки после рендера — пересчитываем динамически
-const cardRealHeight = ref(0)
 
-const CARD_WIDTH = 680
+// Заголовок, кнопки и отступы окна — чтобы карточка помещалась на экран целиком
+const SHEET_CHROME = 190
 
 function updateScale() {
   if (!previewRef.value) return
-  const available = previewRef.value.clientWidth
-  scale.value = available < CARD_WIDTH ? available / CARD_WIDTH : 1
-  // Пересчитываем высоту после смены scale
-  updateHeight()
+  scale.value = Math.min(
+    1,
+    previewRef.value.clientWidth / CARD_WIDTH,
+    Math.max(0.4, (window.innerHeight - SHEET_CHROME) / CARD_HEIGHT),
+  )
 }
-
-function updateHeight() {
-  if (!cardWrapRef.value) return
-  // Берём реальную высоту DOM-элемента карточки
-  const h = cardWrapRef.value.scrollHeight || cardWrapRef.value.offsetHeight
-  if (h > 0) cardRealHeight.value = h
-}
-
-// Высота контейнера = реальная высота карточки * scale
-const scaledHeight = computed(() =>
-  cardRealHeight.value > 0
-    ? `${Math.round(cardRealHeight.value * scale.value)}px`
-    : 'auto'
-)
 
 watch(() => props.open, async (val) => {
-  if (val) {
-    await fetch()
-    await nextTick()
-    updateScale()
-    // Ещё один тик — дожидаемся полного рендера карточки с бейджами
-    await nextTick()
-    updateHeight()
-  }
+  if (!val) return
+  await nextTick()
+  updateScale()
+  await fetch()
 })
 
-onMounted(() => {
-  window.addEventListener('resize', updateScale)
-})
+onMounted(() => window.addEventListener('resize', updateScale))
+onUnmounted(() => window.removeEventListener('resize', updateScale))
 
 const onShare = async () => {
   await nextTick()
@@ -93,19 +75,17 @@ const onDownload = async () => {
           <button type="button" class="ui-icon-btn ui-sheet__close" @click="emit('close')" :aria-label="$t('common.close')"><CloseIcon /></button>
         </div>
 
-        <!-- Card preview — масштабируется через transform, высота вычисляется динамически -->
-        <div class="pm-preview" ref="previewRef" :style="{ height: scaledHeight }">
-          <div v-if="loading" class="pm-skeleton" />
-          <div
-            v-else-if="passport"
-            class="pm-card-scaler"
-            :style="{ transform: `scale(${scale})`, transformOrigin: 'top left', width: '680px' }"
-          >
-            <div ref="cardWrapRef">
-              <PassportCard :passport="passport" />
+        <!-- Карточка в натуральную величину, уменьшенная до ширины и высоты экрана -->
+        <div ref="previewRef" class="pm-preview">
+          <div class="pm-frame" :style="{ width: CARD_WIDTH * scale + 'px', height: CARD_HEIGHT * scale + 'px' }">
+            <div v-if="passport" class="pm-card-scaler" :style="{ transform: `scale(${scale})` }">
+              <div ref="cardWrapRef">
+                <PassportCard :passport="passport" />
+              </div>
             </div>
+            <div v-else-if="loading" class="pm-skeleton" />
+            <div v-else class="pm-error">{{ $t('passport.loadFailed') }}</div>
           </div>
-          <div v-else class="pm-error">{{ $t('passport.loadFailed') }}</div>
         </div>
 
         <!-- Actions -->
@@ -137,29 +117,30 @@ const onDownload = async () => {
 
 <style scoped lang="scss">
 .pm-overlay { z-index: 999; }
-.pm-sheet { max-width: 760px; max-height: 92dvh; }
+.pm-sheet { max-height: 96dvh; }
 
-/* Preview — точная высота вычисляется динамически по реальному контенту */
-.pm-preview {
-  width: 100%;
-  border-radius: 12px;
-  /* НЕ overflow:hidden — иначе обрежет карточку */
-  overflow: visible;
-  position: relative;
+.pm-preview { display: flex; justify-content: center; }
+.pm-frame { position: relative; flex-shrink: 0; }
+
+.pm-card-scaler {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
 }
 
-.pm-card-scaler { display: block; }
-
 .pm-skeleton {
-  width: 680px;
-  height: 360px;
-  border-radius: 18px;
+  height: 100%;
+  border-radius: 20px;
   background: rgba(23, 46, 74, 0.07);
   animation: pulse 1.4s ease infinite;
 }
 
 .pm-error {
-  padding: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
   text-align: center;
   color: var(--c-muted);
   font-size: 14px;
@@ -167,10 +148,11 @@ const onDownload = async () => {
 
 .pm-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 
+.pm-btn { padding: 0 10px; }
 .pm-btn :deep(svg) { font-size: 18px; }
 
 .pm-spinner {

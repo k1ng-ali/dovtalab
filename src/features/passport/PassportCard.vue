@@ -1,599 +1,362 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+// Паспорт — вертикальная карточка 4:5 для сторис и чатов. Её же снимает html2canvas, поэтому здесь нельзя
+// object-fit, filter, backdrop-filter и color-mix: фото и узор — фоном блока, цвета — обычные.
+import { computed, onMounted, ref } from 'vue'
 import QRCode from 'qrcode'
-import type { UserPassport, BadgeType } from './types'
-import { BADGES } from './types'
-import logoSvg from '@/assets/logo.svg'
-import patternSvg from '@/assets/Pattern.svg'
 import { useI18n } from 'vue-i18n'
-
-const { t } = useI18n()
-
-// Инлайн-стили для каждого типа бейджа — работают и в html2canvas экспорте
-const BADGE_STYLES: Record<BadgeType, { bg: string; border: string; icon: string }> = {
-  excellent: { bg: '#1A1A2E', border: '#C8A84B', icon: '#E8C96A' },
-  expert:    { bg: '#4A2080', border: '#be8ffd', icon: '#C090FF' },
-  marathon:  { bg: '#8A1A10', border: '#C8A84B', icon: '#FF8060' },
-  speedster: { bg: '#1A5A80', border: '#C8A84B', icon: '#80CFFF' },
-  beginner:  { bg: '#1A6050', border: '#5fdeaf', icon: '#60E0B0' },
-  top10:     { bg: '#7A4A00', border: '#E8C96A', icon: '#E8C96A' },
-  top100:    { bg: '#404060', border: 'rgb(159,159,186)', icon: '#C0C0E0' },
-  pro:       { bg: '#3A1A60', border: '#B090E0', icon: '#D0A0FF' },
-}
-
-// Встроенная SVG-иконка пользователя (не зависит от внешних библиотек при экспорте)
-const USER_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
-  <circle cx="12" cy="8" r="4" fill="#C8A84B" opacity="0.9"/>
-  <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" stroke="#C8A84B" stroke-width="1.5" stroke-linecap="round" opacity="0.9"/>
-</svg>`
-
-const USER_ICON_URL = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(USER_ICON_SVG)}`
+import FireIcon from '@iconify-vue/solar/fire-bold-duotone'
+import DiplomaIcon from '@iconify-vue/solar/diploma-verified-bold-duotone'
+import RocketIcon from '@iconify-vue/solar/rocket-2-bold-duotone'
+import UserIcon from '@iconify-vue/solar/user-bold'
+import CrownIcon from '@iconify-vue/solar/crown-minimalistic-bold'
+import logoRaw from '@/assets/logo.svg?raw'
+import patternRaw from '@/assets/Pattern.svg?raw'
+import LevelBadgeIcon from '@/features/achievements/components/LevelBadgeIcon.vue'
+import { BADGE_ICONS } from '@/features/achievements/badgeIcons.ts'
+import { levelColor, levelNameKey } from '@/features/achievements/levels.ts'
+import { vFit } from '@/shared/lib/fitText.ts'
+import { CARD_HEIGHT, CARD_WIDTH, type UserPassport } from './types'
 
 const props = defineProps<{ passport: UserPassport }>()
 
-const qrDataUrl = ref<string>('')
+const { t } = useI18n()
 
+const SITE_URL = 'https://dovtalab.app'
+// Место в рейтинге — повод для гордости только наверху
+const RANK_LIMIT = 100
+// Серия короче не впечатляет — показываем решённые вопросы
+const MIN_STREAK = 3
+const MAX_MORE_LEVELS = 2
+const MAX_BADGES = 3
+
+// ── Белые логотип и узор ──
+const svgUrl = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+const logoUrl = svgUrl(logoRaw.replace(/#2A2A2A|"black"/g, m => m === '"black"' ? '"#FFFFFF"' : '#FFFFFF'))
+const patternUrl = svgUrl(patternRaw.replace(/#f59e0b/gi, '#FFFFFF'))
+
+// ── QR: публичных профилей нет, поэтому ведём на главную ──
+const qrUrl = ref('')
 onMounted(async () => {
-  const url = `https://dovtalab.app/profile`
-  qrDataUrl.value = await QRCode.toDataURL(url, {
-    width: 96,
-    margin: 1,
-    color: { dark: '#1A2E4A', light: '#F5EDD8' },
+  qrUrl.value = await QRCode.toDataURL(SITE_URL, {
+    width: 288,
+    margin: 0,
+    color: { dark: '#172E4A', light: '#FFFFFF' },
   })
 })
 
-const fullName = computed(() => {
-  const parts = [props.passport.first_name, props.passport.last_name].filter(Boolean)
-  return parts.join(' ')
+// ── Данные ──
+const fullName = computed(() => [props.passport.first_name, props.passport.last_name].filter(Boolean).join(' '))
+
+const best = computed(() => props.passport.level_badges[0] ?? null)
+const moreLevels = computed(() => props.passport.level_badges.slice(1, 1 + MAX_MORE_LEVELS))
+// PRO уже отмечен у имени
+const badges = computed(() => props.passport.badges.filter(b => b.type !== 'pro').slice(0, MAX_BADGES))
+
+/** Главное, пока нет подтверждённых уровней */
+const hero = computed(() => {
+  const { streak_days: days, total_questions_answered: answered } = props.passport
+  if (days >= MIN_STREAK) return { kind: 'streak', icon: FireIcon, value: t('plural.days', days), text: t('passport.heroStreak') }
+  if (answered > 0) return { kind: 'answers', icon: DiplomaIcon, value: t('plural.questions', answered), text: t('passport.heroAnswers') }
+  return { kind: 'start', icon: RocketIcon, value: t('passport.heroStart'), text: t('passport.heroStartText') }
 })
 
-const rankLabel = computed(() => `#${props.passport.rank.toLocaleString('ru')}`)
-
-const pointsLabel = computed(() =>
-  props.passport.total_points.toLocaleString('ru')
-)
-
-const percentileLabel = computed(() => {
-  if (!props.passport.percentile) return null
-  return t('passport.topPercent', { n: props.passport.percentile })
+const stats = computed(() => {
+  const p = props.passport
+  const streakShown = !best.value && hero.value.kind === 'streak'
+  return [
+    { label: t('passport.points'), value: p.total_points.toLocaleString('ru') },
+    streakShown
+      ? { label: t('passport.tests'), value: p.total_quizzes_completed.toLocaleString('ru') }
+      : { label: t('passport.streak'), value: t('plural.days', p.streak_days) },
+    { label: t('passport.accuracy'), value: `${Math.round(p.accuracy_percent)}%` },
+  ]
 })
 </script>
 
 <template>
-  <div class="passport">
+  <div class="passport" :style="{ width: CARD_WIDTH + 'px', height: CARD_HEIGHT + 'px' }">
+    <div class="passport__pattern" :style="{ backgroundImage: `url(&quot;${patternUrl}&quot;)` }" />
 
-    <!-- Золотистый узор фона — инлайн img для корректного экспорта в html2canvas -->
-    <img :src="patternSvg" class="passport__pattern" alt="" aria-hidden="true" />
-
-    <!-- ═══ HEADER ═══ -->
-    <div class="passport__header">
-      <div class="passport__brand">
-        <img :src="logoSvg" class="passport__logo" alt="Dovtalab" />
-        <div class="passport__brand-text">
-          <span class="passport__brand-name">Dovtalab</span>
-          <span class="passport__brand-sub">{{ $t('passport.brandLine1') }}<br>{{ $t('passport.brandLine2') }}</span>
-        </div>
-      </div>
-      <div class="passport__title-block">
-        <span class="passport__title">{{ $t('passport.title') }}</span>
-        <span class="passport__display-id">ID: {{ passport.display_id }}</span>
-      </div>
+    <!-- ═══ Шапка ═══ -->
+    <div class="passport__head">
+      <img :src="logoUrl" class="passport__logo" alt="" />
+      <span class="passport__brand">Dovtalab</span>
+      <span class="passport__id">{{ passport.display_id }}</span>
     </div>
 
-    <!-- ═══ DIVIDER ═══ -->
-    <div class="passport__divider" />
-
-    <!-- ═══ BODY ═══ -->
-    <div class="passport__body">
-
-      <!-- LEFT: avatar -->
-      <div class="passport__avatar-wrap">
-        <img
-          v-if="passport.avatar_url"
-          :src="passport.avatar_url"
-          class="passport__avatar"
-          alt="avatar"
-        />
-        <div v-else class="passport__avatar passport__avatar--fallback">
-          <img :src="USER_ICON_URL" class="passport__avatar-icon" alt="user" />
-        </div>
-        <div v-if="passport.is_pro" class="passport__pro-badge">PRO</div>
+    <!-- ═══ Ученик ═══ -->
+    <div class="passport__person">
+      <!-- data-avatar: перед экспортом фото заменяется копией через наш сервер -->
+      <div
+        class="passport__avatar"
+        :data-avatar="passport.avatar_url ?? undefined"
+        :style="passport.avatar_url ? { backgroundImage: `url(&quot;${passport.avatar_url}&quot;)` } : undefined"
+      >
+        <UserIcon v-if="!passport.avatar_url" />
       </div>
-
-      <!-- CENTER: info -->
-      <div class="passport__info">
-        <span class="passport__info-label">{{ $t('passport.nameLabel') }}</span>
-        <div class="passport__name-row">
-          <span class="passport__name">{{ fullName }}</span>
-          <span v-if="passport.is_pro" class="passport__verified">✦</span>
-        </div>
-        <span v-if="passport.username" class="passport__username">@{{ passport.username }}</span>
-
-        <!-- Stats row -->
-        <div class="passport__stats">
-          <div class="passport__stat">
-            <span class="passport__stat-icon">⭐</span>
-            <div class="passport__stat-body">
-              <span class="passport__stat-label">{{ $t('passport.points') }}</span>
-              <span class="passport__stat-value">{{ pointsLabel }}</span>
-            </div>
-          </div>
-          <div class="passport__stat-sep" />
-          <div class="passport__stat">
-            <span class="passport__stat-icon">🏆</span>
-            <div class="passport__stat-body">
-              <span class="passport__stat-label">{{ $t('passport.rank') }}</span>
-              <span class="passport__stat-value">{{ rankLabel }}</span>
-              <span v-if="percentileLabel" class="passport__stat-sub">{{ percentileLabel }}</span>
-            </div>
-          </div>
-          <div class="passport__stat-sep" />
-          <div class="passport__stat">
-            <span class="passport__stat-icon">🔥</span>
-            <div class="passport__stat-body">
-              <span class="passport__stat-label">{{ $t('passport.streak') }}</span>
-              <span class="passport__stat-value">{{ $t('plural.days', passport.streak_days) }}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- RIGHT: QR -->
-      <div class="passport__qr-block">
-        <div class="passport__watermark">
-          <img :src="logoSvg" class="passport__watermark-img" alt="" />
-        </div>
-        <img v-if="qrDataUrl" :src="qrDataUrl" class="passport__qr" alt="QR" />
-        <span class="passport__qr-label">{{ $t('passport.qrLine1') }}<br>{{ $t('passport.qrLine2') }}</span>
-      </div>
-
-    </div>
-
-    <!-- ═══ BADGES ═══ -->
-    <div v-if="passport.badges.length" class="passport__badges-section">
-      <span class="passport__badges-title">{{ $t('passport.badgesTitle') }}</span>
-      <div class="passport__badges">
-        <div
-          v-for="badge in passport.badges"
-          :key="badge.type"
-          class="passport__badge"
-        >
-          <div class="passport__badge-hex">
-            <svg viewBox="0 0 60 69" xmlns="http://www.w3.org/2000/svg" class="passport__badge-svg">
-              <!-- Внешняя золотая рамка -->
-              <polygon
-                :style="{ fill: BADGE_STYLES[badge.type].border }"
-                points="30,2 57,17 57,52 30,67 3,52 3,17"
-              />
-              <!-- Внутренний залитый шестиугольник -->
-              <polygon
-                :style="{ fill: BADGE_STYLES[badge.type].bg }"
-                points="30,7 52,19.5 52,49.5 30,62 8,49.5 8,19.5"
-              />
-            </svg>
-            <!-- v-html вставляет чистый SVG в DOM — html2canvas его рендерит корректно -->
-            <span
-              class="passport__badge-icon"
-              :style="{ color: BADGE_STYLES[badge.type].icon }"
-              v-html="BADGES[badge.type].svg"
-            />
-          </div>
-          <span class="passport__badge-label">{{ $t(BADGES[badge.type].label) }}</span>
+      <div class="passport__who">
+        <span v-fit="fullName" class="passport__name" :class="{ 'passport__name--long': fullName.length > 20 }" />
+        <div class="passport__meta">
+          <span v-if="passport.username" class="passport__username">@{{ passport.username }}</span>
+          <span v-if="passport.is_pro" class="passport__chip"><CrownIcon />PRO</span>
+          <span v-if="passport.rank <= RANK_LIMIT" class="passport__chip">{{ t('passport.rankPlace', { n: passport.rank }) }}</span>
         </div>
       </div>
     </div>
 
-    <!-- ═══ FOOTER ═══ -->
-    <div class="passport__footer">
-      <span class="passport__footer-left">DOVTALAB.APP</span>
-      <span class="passport__footer-right">{{ $t('passport.motto') }}</span>
+    <!-- ═══ Главное достижение ═══ -->
+    <div class="passport__panel">
+      <div class="passport__hero">
+        <template v-if="best">
+          <LevelBadgeIcon :level="best.level" :size="112" />
+          <div class="passport__hero-text">
+            <span class="passport__hero-caption">{{ t('passport.bestLevel') }}</span>
+            <span class="passport__hero-value" :style="{ color: levelColor(best.level) }">{{ t(levelNameKey(best.level)) }}</span>
+            <span v-fit="best.quiz_title ?? t('achievements.quiz')" class="passport__hero-sub" />
+          </div>
+        </template>
+        <template v-else>
+          <span class="passport__hero-icon"><component :is="hero.icon" /></span>
+          <div class="passport__hero-text">
+            <span class="passport__hero-value">{{ hero.value }}</span>
+            <span class="passport__hero-sub">{{ hero.text }}</span>
+          </div>
+        </template>
+      </div>
+
+      <!-- Ещё уровни; если их нет — бейджи -->
+      <div v-if="moreLevels.length" class="passport__more">
+        <div v-for="b in moreLevels" :key="b.quiz_id" class="passport__level">
+          <LevelBadgeIcon :level="b.level" :size="34" />
+          <span v-fit="b.quiz_title ?? t('achievements.quiz')" class="passport__level-quiz" />
+          <span class="passport__level-name" :style="{ color: levelColor(b.level) }">{{ t(levelNameKey(b.level)) }}</span>
+        </div>
+      </div>
+      <div v-else-if="badges.length" class="passport__more passport__more--badges">
+        <div v-for="b in badges" :key="b.type" class="passport__badge">
+          <span class="passport__badge-icon"><component :is="BADGE_ICONS[b.type]" /></span>
+          <span class="passport__badge-name">{{ t(`passport.badges.${b.type}`) }}</span>
+        </div>
+      </div>
     </div>
 
+    <!-- ═══ Цифры: новичку без ответов нули не показываем ═══ -->
+    <div v-if="passport.total_questions_answered > 0" class="passport__stats">
+      <div v-for="s in stats" :key="s.label" class="passport__stat">
+        <span class="passport__stat-value">{{ s.value }}</span>
+        <span class="passport__stat-label">{{ s.label }}</span>
+      </div>
+    </div>
+
+    <!-- ═══ Приглашение ═══ -->
+    <div class="passport__foot">
+      <div class="passport__cta">
+        <span class="passport__cta-title">{{ t('passport.cta') }}</span>
+        <span class="passport__cta-url">dovtalab.app</span>
+      </div>
+      <div class="passport__qr"><img v-if="qrUrl" :src="qrUrl" alt="QR" /></div>
+    </div>
   </div>
 </template>
 
 <style scoped lang="scss">
-/* ── Палитра карточки ── */
-$cream:      #F5EDD8;
-$cream-dark: #EDE0C4;
-$gold:       #C8A84B;
-$gold-light: #E8C96A;
-$navy:       #1A2E4A;
-$navy-light: #2A4060;
-$text-muted: #7A6A50;
-
+/* Мельче 15–16px нельзя: на телефоне карточка сжимается почти вдвое */
 .passport {
-  width: 680px;
-  min-height: 360px;
-  background: $cream;
-  border-radius: 18px;
-  border: 3px solid $gold;
-  box-shadow:
-    0 0 0 6px rgba($gold, 0.15);
+  position: relative;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  font-family: 'Inter', sans-serif;
-  position: relative;
-}
-
-/* Золотистый узор поверх кремового фона */
-.passport__pattern {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center;
-  opacity: 0.1;
-  pointer-events: none;
-  /* Тонируем SVG в золотистый через CSS filter */
-  filter: sepia(1) saturate(3) hue-rotate(5deg) brightness(0.7);
-  z-index: 0;
-}
-
-/* ── Header ── */
-.passport__header {
-  display: flex;
   justify-content: space-between;
-  align-items: flex-start;
-  padding: 16px 20px 12px;
-  position: relative;
-  z-index: 1;
-}
+  box-sizing: border-box;
+  padding: 28px 30px;
+  overflow: hidden;
+  border-radius: 28px;
+  background: linear-gradient(155deg, #12868C 0%, #1B6680 42%, #172E4A 100%);
+  color: #FFFFFF;
+  font-family: 'Onest', system-ui, sans-serif;
+  line-height: 1.2;
 
-.passport__brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
+  &__pattern {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0.07;
+    background-position: center;
+    background-size: cover;
+  }
 
-.passport__logo {
-  width: 52px;
-  height: 38px;   /* соотношение 2687:1944 ≈ 1.38:1 */
-  object-fit: contain;
-  flex-shrink: 0;
-}
+  &__head, &__person, &__panel, &__stats, &__foot { position: relative; }
 
-.passport__brand-name {
-  display: block;
-  font-size: 18px;
-  font-weight: 800;
-  color: $navy;
-  line-height: 1.1;
-}
+  /* ── Шапка ── */
+  &__head { display: flex; align-items: center; gap: 8px; }
+  &__logo { width: 47px; height: 34px; margin-left: -10px; }
+  &__brand { flex: 1; font-size: 22px; font-weight: 800; }
+  &__id { font-size: 16px; font-weight: 600; color: rgba(255, 255, 255, 0.75); }
 
-.passport__brand-sub {
-  display: block;
-  font-size: 9px;
-  color: $text-muted;
-  line-height: 1.4;
-  margin-top: 2px;
-}
+  /* ── Ученик ── */
+  &__person { display: flex; align-items: center; gap: 18px; }
 
-.passport__title-block {
-  text-align: right;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.passport__title {
-  font-size: 13px;
-  font-weight: 800;
-  color: $gold;
-  letter-spacing: 1.5px;
-}
-
-.passport__display-id {
-  font-size: 11px;
-  font-weight: 600;
-  color: $navy;
-  background: rgba($gold, 0.15);
-  border: 1px solid rgba($gold, 0.4);
-  border-radius: 6px;
-  padding: 3px 10px;
-  letter-spacing: 0.5px;
-  text-align: left;
-  align-self: flex-start;
-}
-
-/* ── Divider ── */
-.passport__divider {
-  height: 1px;
-  background: linear-gradient(90deg, transparent, $gold, transparent);
-  margin: 0 20px;
-  opacity: 0.6;
-  position: relative;
-  z-index: 1;
-}
-
-/* ── Body ── */
-.passport__body {
-  display: flex;
-  gap: 16px;
-  padding: 16px 20px;
-  flex: 1;
-  position: relative;
-  z-index: 1;
-}
-
-/* Avatar */
-.passport__avatar-wrap {
-  position: relative;
-  flex-shrink: 0;
-}
-
-.passport__avatar {
-  width: 110px;
-  height: 130px;
-  object-fit: cover;
-  border-radius: 10px;
-  border: 3px solid $gold;
-  box-shadow: 0 4px 16px rgba($navy, 0.3);
-
-  &--fallback {
+  &__avatar {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: linear-gradient(135deg, $navy-light, $navy);
+    flex-shrink: 0;
+    width: 92px;
+    height: 92px;
+    box-sizing: border-box;
+    border: 3px solid #FFFFFF;
+    border-radius: 50%;
+    background-color: #2F7F93;
+    background-position: center;
+    background-size: cover;
+    font-size: 48px;
   }
-}
 
-.passport__avatar-icon {
-  width: 56px;
-  height: 56px;
-  object-fit: contain;
-}
+  &__who { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 
-.passport__pro-badge {
-  position: absolute;
-  bottom: -6px;
-  right: -6px;
-  background: linear-gradient(135deg, $gold-light, $gold);
-  color: $navy;
-  font-size: 9px;
-  font-weight: 900;
-  padding: 2px 7px;
-  border-radius: 10px;
-  border: 2px solid $cream;
-  letter-spacing: 0.5px;
-}
+  &__name {
+    max-height: 72px;
+    overflow: hidden;
+    font-size: 30px;
+    font-weight: 800;
+    overflow-wrap: anywhere;
 
-/* Info */
-.passport__info {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.passport__info-label {
-  font-size: 9px;
-  font-weight: 700;
-  color: $text-muted;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-}
-
-.passport__name-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.passport__name {
-  font-size: 22px;
-  font-weight: 800;
-  color: $navy;
-  line-height: 1.1;
-}
-
-.passport__verified {
-  color: $gold;
-  font-size: 16px;
-}
-
-.passport__username {
-  font-size: 12px;
-  color: $text-muted;
-  font-weight: 500;
-}
-
-/* Stats */
-.passport__stats {
-  display: flex;
-  align-items: center;
-  gap: 0;
-  margin-top: 10px;
-  background: rgba($navy, 0.05);
-  border: 1px solid rgba($gold, 0.3);
-  border-radius: 10px;
-  padding: 8px 4px;
-  backdrop-filter: blur(2px);
-}
-
-.passport__stat {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 10px;
-}
-
-.passport__stat-sep {
-  width: 1px;
-  height: 32px;
-  background: rgba($gold, 0.4);
-}
-
-.passport__stat-icon {
-  font-size: 18px;
-  flex-shrink: 0;
-}
-
-.passport__stat-body {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.passport__stat-label {
-  font-size: 8px;
-  font-weight: 700;
-  color: $text-muted;
-  letter-spacing: 0.8px;
-}
-
-.passport__stat-value {
-  font-size: 16px;
-  font-weight: 800;
-  color: $navy;
-  line-height: 1.1;
-}
-
-.passport__stat-sub {
-  font-size: 8px;
-  color: $text-muted;
-  font-weight: 500;
-}
-
-/* QR block */
-.passport__qr-block {
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  width: 120px;
-  position: relative;
-}
-
-.passport__watermark {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  opacity: 0.07;
-  pointer-events: none;
-}
-
-.passport__watermark-img {
-  width: 90px;
-  height: 90px;
-  object-fit: contain;
-}
-
-.passport__qr {
-  width: 96px;
-  height: 96px;
-  border-radius: 8px;
-  border: 2px solid $gold;
-  margin-top: auto;
-  position: relative;
-  z-index: 1;
-}
-
-.passport__qr-label {
-  font-size: 8px;
-  font-weight: 700;
-  color: $text-muted;
-  text-align: center;
-  letter-spacing: 0.5px;
-  line-height: 1.4;
-}
-
-/* ── Badges ── */
-.passport__badges-section {
-  padding: 0 20px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  position: relative;
-  z-index: 1;
-}
-
-.passport__badges-title {
-  font-size: 9px;
-  font-weight: 700;
-  color: $text-muted;
-  letter-spacing: 1.5px;
-}
-
-.passport__badges {
-  display: flex;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.passport__badge {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  width: 68px;
-}
-
-/* Шестиугольник через SVG с двойной рамкой */
-.passport__badge-hex {
-  position: relative;
-  width: 60px;
-  height: 69px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  filter: drop-shadow(0 4px 8px rgba($gold, 0.5));}
-
-.passport__badge-svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-/* Иконка внутри шестиугольника */
-.passport__badge-icon {
-  position: relative;
-  z-index: 1;
-  width: 28px;
-  height: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  filter: drop-shadow(0 1px 2px rgba(0,0,0,0.5));
-
-  /* SVG внутри span наследует color и заполняет контейнер */
-  :deep(svg) {
-    width: 28px;
-    height: 28px;
-    fill: currentColor;
+    &--long { max-height: 58px; font-size: 24px; }
   }
-}
 
-.passport__badge-label {
-  font-size: 9px;
-  font-weight: 600;
-  color: $text-muted;
-  text-align: center;
-  line-height: 1.2;
-}
+  &__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+  &__username { font-size: 17px; color: rgba(255, 255, 255, 0.8); }
 
-/* ── Footer ── */
-.passport__footer {
-  background: $navy;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 8px 20px;
-  position: relative;
-  z-index: 1;
-}
+  &__chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 11px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.2);
+    font-size: 16px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
 
-.passport__footer-left,
-.passport__footer-right {
-  font-size: 10px;
-  font-weight: 700;
-  color: $gold;
-  letter-spacing: 1px;
+  /* ── Главное достижение ── */
+  &__panel {
+    padding: 18px 20px;
+    border-radius: 26px;
+    background: #FFFFFF;
+    color: #172E4A;
+  }
+
+  &__hero { display: flex; align-items: center; gap: 18px; }
+
+  &__hero-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 104px;
+    height: 104px;
+    border-radius: 32px;
+    background: #DDF1F2;
+    color: #0B6B70;
+    font-size: 62px;
+  }
+
+  &__hero-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  &__hero-caption { font-size: 16px; font-weight: 600; color: #556274; }
+  &__hero-value { font-size: 36px; font-weight: 800; line-height: 1.12; }
+
+  &__hero-sub {
+    max-height: 46px;
+    overflow: hidden;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.25;
+    color: #3E4C5E;
+    overflow-wrap: anywhere;
+  }
+
+  &__more {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid #E3E9EF;
+
+    &--badges { flex-direction: row; }
+  }
+
+  &__level { display: flex; align-items: center; gap: 10px; font-size: 17px; }
+
+  &__level-quiz {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  &__level-name { font-weight: 800; white-space: nowrap; }
+
+  &__badge {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  &__badge-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 16px;
+    background: #DDF1F2;
+    color: #0B6B70;
+    font-size: 28px;
+  }
+
+  &__badge-name { font-size: 15px; font-weight: 600; color: #3E4C5E; white-space: nowrap; }
+
+  /* ── Цифры ── */
+  &__stats { display: flex; gap: 10px; }
+
+  &__stat {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
+    padding: 12px 8px;
+    border-radius: 20px;
+    background: rgba(255, 255, 255, 0.13);
+  }
+
+  &__stat-value { font-size: 24px; font-weight: 800; white-space: nowrap; }
+  &__stat-label { font-size: 16px; color: rgba(255, 255, 255, 0.8); white-space: nowrap; }
+
+  /* ── Приглашение ── */
+  &__foot { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+  &__cta { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  &__cta-title { font-size: 21px; font-weight: 800; }
+  &__cta-url { font-size: 18px; font-weight: 600; color: #8FD9DC; }
+
+  &__qr {
+    flex-shrink: 0;
+    box-sizing: border-box;
+    width: 96px;
+    height: 96px;
+    padding: 11px;
+    border-radius: 16px;
+    background: #FFFFFF;
+
+    img { display: block; width: 74px; height: 74px; }
+  }
 }
 </style>

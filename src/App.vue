@@ -17,6 +17,7 @@ import { useI18n } from 'vue-i18n'
 import { classCodeFromStartParam } from '@/features/classroom/format.ts'
 import { pathFromOpenLink } from '@/shared/lib/androidApp'
 import AppUpdateSheet from '@/features/appUpdate/AppUpdateSheet.vue'
+import NewBadgeSheet from '@/features/achievements/components/NewBadgeSheet.vue'
 
 const isNativeAndroid = Capacitor.getPlatform() === 'android'
 
@@ -395,6 +396,9 @@ onUnmounted(() => {
       <Auth prompt />
     </div>
   </Transition>
+
+  <!-- ═══ Новая ачивка за уровень знаний ═══ -->
+  <NewBadgeSheet v-if="!isInitializing && !connectionError && authStore.isAuthenticated && !authStore.isGuest && !isPublicRoute" />
 
   <!-- ═══ Доступно обновление в Google Play (только Android-приложение) ═══ -->
   <AppUpdateSheet v-if="isNativeAndroid && !isInitializing && !connectionError" />

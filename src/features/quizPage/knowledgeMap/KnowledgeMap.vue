@@ -1,12 +1,15 @@
 <script setup lang="ts">
-// Карта знаний: сводка по темам одной полосой, уровень и список тем по раскрытию.
+// Ачивка за уровень и карта знаний: сводка по темам одной полосой, уровень и список тем по раскрытию.
 import { ref, computed, onMounted } from 'vue'
 import MapIcon from '@iconify-vue/solar/map-linear'
 import ArrowDown from '@iconify-vue/solar/alt-arrow-down-linear'
 import { getKnowledgeMap } from './api.ts'
 import type { KnowledgeMapResponse, MasteryLevel } from './types.ts'
 import { useUserStore } from '@/features/user/store.ts'
+import { useAuthStore } from '@/features/auth/store.ts'
 import ProBadge from '@/features/subscription/ProBadge.vue'
+import LevelBadgeProgress from '@/features/achievements/components/LevelBadgeProgress.vue'
+import { levelNameKey } from '@/features/achievements/levels.ts'
 
 const props = defineProps<{
   quizId: number
@@ -22,6 +25,7 @@ const loading = ref(false)
 const error = ref(false)
 const expanded = ref(false)
 const userStore = useUserStore()
+const authStore = useAuthStore()
 
 onMounted(async () => {
   loading.value = true
@@ -73,8 +77,15 @@ const progressPercent = computed(() => {
   <!-- Skeleton -->
   <div v-if="loading" class="ui-skeleton km-skeleton" />
 
+  <!-- Ачивка в этом квизе; ответы гостя не засчитываются -->
+  <LevelBadgeProgress
+    v-if="data && !authStore.isGuest"
+    :badge="data.level_badge"
+    :next="data.next_level_badge"
+  />
+
   <!-- Content -->
-  <section v-else-if="hasTopics" class="km ui-card">
+  <section v-if="!loading && hasTopics" class="km ui-card">
     <button type="button" class="km__head" :aria-expanded="expanded" @click="expanded = !expanded">
       <span class="ui-tile-icon km__icon"><MapIcon /></span>
       <span class="km__heading">
@@ -103,7 +114,7 @@ const progressPercent = computed(() => {
       <div class="km__skill-bar">
         <span v-for="i in 5" :key="i" :class="{ active: i <= data!.skill_level.level }" />
       </div>
-      <span class="km__skill-name">{{ data!.skill_level.level_name }}</span>
+      <span class="km__skill-name">{{ $t(levelNameKey(data!.skill_level.level)) }}</span>
       <span class="km__skill-pct">{{ $t('knowledgeMap.betterThan', { n: data!.skill_level.percentile }) }}</span>
     </div>
 
