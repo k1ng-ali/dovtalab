@@ -1,14 +1,16 @@
 <script setup lang="ts">
-// Кластер, направления и предметы: проверка в настройке и основной экран подготовки.
+// Язык экзамена, кластер, направления и предметы: проверка в настройке и основной экран подготовки.
 // Со score у направлений — примерный балл, у предметов — доля верных ответов.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ArrowRight from '@iconify-vue/solar/alt-arrow-right-linear'
 import { subjectInitials, subjectTint } from '@/shared/lib/subjectTint.ts'
+import { quizLanguage } from '@/features/quizPage/languages.ts'
 import { useExamName } from '../composables/useExamName.ts'
-import type { ExamCluster, ExamDirection, ExamScore, ExamSubject } from '../types.ts'
+import type { ExamCluster, ExamDirection, ExamLanguage, ExamScore, ExamSubject } from '../types.ts'
 
 const props = defineProps<{
+  language: ExamLanguage
   cluster: ExamCluster
   directions: ExamDirection[]
   interactive?: boolean      // предметы открывают тест, есть кнопка «Изменить»
@@ -53,6 +55,8 @@ function subjectHint(s: ExamSubject) {
         </button>
       </div>
       <b class="choice__cluster">{{ examName(cluster) }}</b>
+      <span class="choice__label">{{ t('examPrep.language') }}</span>
+      <b class="choice__language">{{ quizLanguage(language)!.label }}</b>
       <span class="choice__label">{{ t('examPrep.directions') }}</span>
       <ol class="choice__list">
         <li v-for="d in directions" :key="d.id">
@@ -121,6 +125,8 @@ function subjectHint(s: ExamSubject) {
   &__head { display: flex; justify-content: space-between; gap: 12px; }
   &__label { font-size: 13px; font-weight: 600; color: var(--c-muted); }
   &__cluster { margin-bottom: 6px; font-size: 18px; color: var(--c-navy-900); }
+
+  &__language { margin-bottom: 6px; font-size: 15px; font-weight: 600; color: var(--c-ink); }
 
   &__list {
     margin: 0;

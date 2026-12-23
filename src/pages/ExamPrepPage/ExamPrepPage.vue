@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Подготовка к ММТ: первичная настройка (кластер → направления → проверка) или мои предметы.
+// Подготовка к ММТ: настройка (язык → кластер → направления → проверка) или мои предметы.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -12,6 +12,7 @@ import ExamPlanCard from '@/features/examPrep/components/ExamPlanCard.vue'
 import ExamSummary from '@/features/examPrep/components/ExamSummary.vue'
 import SetupClusterStep from '@/features/examPrep/components/SetupClusterStep.vue'
 import SetupDirectionsStep from '@/features/examPrep/components/SetupDirectionsStep.vue'
+import SetupLanguageStep from '@/features/examPrep/components/SetupLanguageStep.vue'
 import { useExamPrepStore } from '@/features/examPrep/store.ts'
 import { useExamSetup } from '@/features/examPrep/composables/useExamSetup.ts'
 import type { ExamSubject } from '@/features/examPrep/types.ts'
@@ -26,7 +27,7 @@ const headerStore = useHeaderStore()
 const navStore = useNavStore()
 const store = useExamPrepStore()
 const setup = useExamSetup()
-const { step, cluster, selected, foreignDirection, foreignCluster, canContinue } = setup
+const { step, language, cluster, selected, foreignDirection, foreignCluster, canContinue } = setup
 
 const view = ref<View>('loading')
 const isFirstSetup = computed(() => !store.profile)
@@ -168,14 +169,16 @@ watch([step, view], () => window.scrollTo({ top: 0 }))
         <header class="prep__head">
           <span class="prep__step">{{ t('examPrep.step', { n: setup.stepIndex.value + 1, m: setup.stepsCount }) }}</span>
           <h1 class="prep__title">{{ t(`examPrep.${step}Title`) }}</h1>
-          <p v-if="step === 'cluster'" class="prep__hint">{{ t('examPrep.clusterHint') }}</p>
+          <p v-if="step === 'language'" class="prep__hint">{{ t('examPrep.languageHint') }}</p>
+          <p v-else-if="step === 'cluster'" class="prep__hint">{{ t('examPrep.clusterHint') }}</p>
           <p v-else-if="step === 'directions'" class="prep__hint">
             {{ t('examPrep.directionsHint', { min: setup.minDirections.value, max: setup.maxDirections.value }) }}
           </p>
         </header>
 
+        <SetupLanguageStep v-if="step === 'language'" :selected="language" @select="setup.selectLanguage" />
         <SetupClusterStep
-            v-if="step === 'cluster'"
+            v-else-if="step === 'cluster'"
             :clusters="setup.clusters.value"
             :selected-id="setup.clusterId.value"
             @select="setup.selectCluster"
@@ -190,7 +193,7 @@ watch([step, view], () => window.scrollTo({ top: 0 }))
             :is-full="setup.isFull.value"
             @toggle="setup.toggleDirection"
         />
-        <ExamSummary v-else-if="cluster" :cluster="cluster" :directions="selected" />
+        <ExamSummary v-else-if="cluster" :language="language" :cluster="cluster" :directions="selected" />
       </div>
 
       <!-- 5. Мои предметы -->
@@ -203,6 +206,7 @@ watch([step, view], () => window.scrollTo({ top: 0 }))
         <ExamPlanCard v-if="store.plan?.tasks.length" :plan="store.plan" :subjects="store.profile.cluster.subjects" />
         <ExamSummary
             interactive
+            :language="store.profile.language"
             :cluster="store.profile.cluster"
             :directions="store.profile.directions"
             :score="store.score"

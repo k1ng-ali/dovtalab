@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Шаг 1: кластер и его предметы.
+// Шаг 2: кластер и его предметы.
 import { useI18n } from 'vue-i18n'
 import CheckIcon from '@iconify-vue/solar/check-circle-linear'
 import { useExamName } from '../composables/useExamName.ts'

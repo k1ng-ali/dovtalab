@@ -1,11 +1,15 @@
 // Зеркало app/schemas/exam_prep.py (/exam-prep/*)
 // exam_cluster_id — кластер ММТ; не путать с cluster_id в карте знаний (тема вопросов)
 
+/** Язык, на котором сдают экзамен; не путать с языком приложения */
+export type ExamLanguage = 'tg' | 'ru'
+
 export interface ExamQuiz {
   quiz_id: number
   hash_code: string | null
   title: string | null
-  language: string | null
+  language: string | null         // язык вопросов
+  exam_language: ExamLanguage     // для какого языка подготовки привязан
 }
 
 /** Название на двух языках — выбирается по языку интерфейса (useExamName) */
@@ -18,7 +22,7 @@ export interface ExamSubject extends ExamNamed {
   id: number
   code: string
   question_count: number | null   // вопросов на экзамене; null — ещё не указано
-  quizzes: ExamQuiz[]             // первым — основной; пусто — «скоро»
+  quizzes: ExamQuiz[]             // первым — основной; в каталоге — для всех языков, в профиле — для выбранного
 }
 
 export interface ExamCluster extends ExamNamed {
@@ -42,11 +46,13 @@ export interface ExamCatalog {
 }
 
 export interface ExamProfileIn {
+  language: ExamLanguage
   exam_cluster_id: number
   direction_ids: number[]
 }
 
 export interface ExamProfile {
+  language: ExamLanguage
   cluster: ExamCluster
   directions: ExamDirection[]     // в порядке выбора
   needs_update: boolean           // справочник изменился — выбор нужно обновить
