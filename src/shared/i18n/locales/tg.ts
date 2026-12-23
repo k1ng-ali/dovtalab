@@ -208,6 +208,7 @@ export default {
     questionCount: 'Шумораи саволҳо:',
     contexts: 'Контекстҳо',
     contextsHint: 'Контекстро интихоб кунед, то танҳо саволҳои марбутро гузаред',
+    showAllContexts: 'Нишон додани ҳамаи матнҳо ({n})',
   },
 
   // ── Questions ──

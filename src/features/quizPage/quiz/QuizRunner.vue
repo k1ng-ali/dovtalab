@@ -20,10 +20,11 @@ import MultipleChoice from './questions/MultipleChoice.vue'
 import Matching       from './questions/Matching.vue'
 import InputQuestion  from './questions/InputQuestion.vue'
 import ContextModal   from './ContextModal.vue'
+import ContextReading from './ContextReading.vue'
+import { useQuestionContext } from './useQuestionContext.ts'
 import {useHeaderStore} from "@/shared/stores/useHeaderStore.ts";
 import { useI18n } from 'vue-i18n'
 import SadIcon from '@iconify-vue/solar/sad-circle-linear'
-import ReadIcon from '@iconify-vue/solar/book-2-linear'
 import CheckIcon from '@iconify-vue/solar/check-circle-linear'
 import CloseIcon from '@iconify-vue/solar/close-circle-linear'
 import ListIcon from '@iconify-vue/solar/notebook-linear'
@@ -61,15 +62,16 @@ const finished        = ref(false)
 // Результат экзамена (для exam mode)
 const examResult      = ref<Progress | null>(null)
 
-// Фаза контекста: показываем текст контекста перед началом
-const showingContext  = ref(false)
-
 // Фаза: 'answering' — пользователь выбирает ответ, 'submitted' — ответ отправлен
 const phase       = ref<'answering' | 'submitted'>('answering')
 const lastResult  = ref<AttemptResult | null>(null)
 
 // ── Текущий вопрос ──────────────────────────────────────────────────────────────
 const currentQuestion = ref<QuestionPublic | null>(null)
+
+// ── Текст вопроса: экран чтения перед блоком и кнопка «Контекст» в шапке ───────
+const { context, showingContext, startReading, stopReading } =
+    useQuestionContext(currentQuestion, props.context)
 
 // ── Таймер ─────────────────────────────────────────────────────────────────────
 let timerHandle: ReturnType<typeof setInterval> | null = null
@@ -108,7 +110,7 @@ const syncNavButton = () => {
     navStore.updateAction(1, {
       label:    t('common.continue'),
       disabled: false,
-      onClick:  () => startAfterContext(),
+      onClick:  () => continueAfterContext(),
     })
     return
   }
@@ -163,8 +165,10 @@ const fetchFirstQuestion = async () => {
 }
 
 // ── Начать тест после прочтения контекста ──────────────────────────────────────
-const startAfterContext = async () => {
-  showingContext.value = false
+const continueAfterContext = async () => {
+  stopReading()
+  // Текст выпал по ходу теста — вопрос уже загружен
+  if (currentQuestion.value) return
   loading.value = true
 
   try {
@@ -184,7 +188,7 @@ const startAfterContext = async () => {
 onMounted(async () => {
   // Если выбран контекст — сначала показываем его текст
   if (props.context) {
-    showingContext.value = true
+    startReading()
     loading.value = false
     syncNavButton()
     return
@@ -306,20 +310,7 @@ const finishQuiz = () => {
     </div>
 
     <!-- Экран чтения контекста перед стартом -->
-    <div v-else-if="showingContext && context" class="context-reading">
-      <div class="context-card ui-card">
-        <span class="ui-chip ui-chip--teal context-card__badge"><ReadIcon />{{ t('quiz.readText') }}</span>
-        <h3 class="context-card__title">{{ context.title }}</h3>
-        <p class="context-card__text">{{ context.text }}</p>
-
-        <div v-if="context.rule" class="context-card__rule">
-          <p class="context-card__rule-label">{{ t('quiz.rule') }}</p>
-          <p class="context-card__rule-text">{{ context.rule }}</p>
-        </div>
-      </div>
-
-      <p class="context-reading__hint">{{ t('quiz.contextHint') }}</p>
-    </div>
+    <ContextReading v-else-if="showingContext && context" :context="context" />
 
     <!-- Финальный экран -->
     <div v-else-if="finished" class="finish ui-card">
@@ -444,7 +435,7 @@ const finishQuiz = () => {
     </template>
 
     <!-- Модалка контекста (доступна во время прохождения) -->
-    <ContextModal :context="props.context" />
+    <ContextModal ref="contextModal" :context="context" />
 
   </div>
 </template>
@@ -454,61 +445,6 @@ const finishQuiz = () => {
   display: flex;
   flex-direction: column;
   gap: 14px;
-}
-
-/* ── Чтение контекста ── */
-.context-reading {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-
-  &__hint {
-    margin: 0;
-    text-align: center;
-    font-size: 13px;
-    color: var(--c-muted);
-  }
-}
-
-.context-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 20px;
-
-  &__badge { align-self: flex-start; :deep(svg) { font-size: 14px; } }
-
-  &__title {
-    margin: 0;
-    font-size: var(--fs-h2);
-    font-weight: 800;
-    color: var(--c-navy-900);
-  }
-
-  &__text {
-    margin: 0;
-    font-size: 16px;
-    line-height: 1.65;
-    color: var(--c-ink);
-    white-space: pre-wrap;
-  }
-
-  &__rule {
-    padding: 12px 14px;
-    border-radius: var(--r-md);
-    background: var(--c-teal-tint);
-  }
-
-  &__rule-label {
-    margin: 0 0 4px;
-    font-size: 12px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
-    color: var(--c-teal-600);
-  }
-
-  &__rule-text { margin: 0; font-size: 14px; line-height: 1.5; color: var(--c-ink); }
 }
 
 /* ── Счётчики ── */

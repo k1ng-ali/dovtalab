@@ -14,6 +14,9 @@ import SingleChoice from '@/features/quizPage/quiz/questions/SingleChoice.vue'
 import MultipleChoice from '@/features/quizPage/quiz/questions/MultipleChoice.vue'
 import Matching from '@/features/quizPage/quiz/questions/Matching.vue'
 import InputQuestion from '@/features/quizPage/quiz/questions/InputQuestion.vue'
+import ContextModal from '@/features/quizPage/quiz/ContextModal.vue'
+import ContextReading from '@/features/quizPage/quiz/ContextReading.vue'
+import { useQuestionContext } from '@/features/quizPage/quiz/useQuestionContext.ts'
 import { useAchievementsStore } from '@/features/achievements/store.ts'
 import type { AttemptResult, QuestionPublic, UserAnswerPayload } from '@/features/quizPage/types.ts'
 import type { AssignmentFinish, StudentAssignment } from '../types.ts'
@@ -35,6 +38,7 @@ const headerStore = useHeaderStore()
 // ── State ─────────────────────────────────────────────────────────────────────
 const loading = ref(true)
 const question = ref<QuestionPublic | null>(null)
+const { context, showingContext, stopReading } = useQuestionContext(question)
 const hideFeedback = ref(true)
 const expiresAt = ref<number | null>(null)
 const now = ref(Date.now())
@@ -106,7 +110,11 @@ function syncNav() {
       disabled: isFinishing.value || loading.value,
       onClick: confirmFinish,
     },
-    {
+    showingContext.value ? {
+      label: t('common.continue'),
+      variant: 'primary',
+      onClick: stopReading,
+    } : {
       label: phase.value === 'submitted' ? t('classes.next') : t('classes.answer'),
       variant: 'primary',
       disabled: isBusy.value || (phase.value === 'answering' && !hasAnswer.value),
@@ -115,7 +123,7 @@ function syncNav() {
   ])
 }
 
-watch([hasAnswer, phase, isBusy, isFinishing, loading], syncNav)
+watch([hasAnswer, phase, isBusy, isFinishing, loading, showingContext], syncNav)
 
 // ── Поток ─────────────────────────────────────────────────────────────────────
 async function start() {
@@ -258,7 +266,9 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <Transition name="qslide" mode="out-in">
+      <ContextReading v-if="showingContext && context" :context="context" />
+
+      <Transition v-else name="qslide" mode="out-in">
         <div class="question-card" :key="question.id">
           <SingleChoice v-if="question.type === 'single_choice'" :question="question"
                         :disabled="phase === 'submitted'" :result="lastResult" @answer="onAnswer" />
@@ -271,6 +281,8 @@ onUnmounted(() => {
         </div>
       </Transition>
     </template>
+
+    <ContextModal ref="contextModal" :context="context" />
   </div>
 </template>
 

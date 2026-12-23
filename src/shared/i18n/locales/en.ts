@@ -208,6 +208,7 @@ export default {
     questionCount: 'Number of questions:',
     contexts: 'Contexts',
     contextsHint: 'Choose a context to answer only related questions',
+    showAllContexts: 'Show all texts ({n})',
   },
 
   // ── Questions ──

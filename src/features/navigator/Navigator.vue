@@ -195,7 +195,13 @@ function go(tab: Tab) {
   &:active:not(:disabled) { transform: scale(0.96); }
   &:disabled { opacity: 0.45; cursor: not-allowed; }
 
-  &__icon { font-size: 18px; }
+  &__icon { font-size: 18px; flex-shrink: 0; }
+
+  // Длинная надпись («Начать адаптивное обучение») на телефоне идёт в две строки, а не за край
+  @media (max-width: 480px) {
+    min-width: 0;
+    &--primary { white-space: normal; line-height: 1.15; }
+  }
 
   &--default {
     background: rgba(255, 255, 255, 0.85);

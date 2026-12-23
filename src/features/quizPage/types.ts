@@ -156,6 +156,7 @@ export interface QuestionBase {
     text: string
     type: QuestionType
     context_id?: number | null
+    context?: ContextIn | null   // текст, к которому относится вопрос
     image_url?: string
     order: number
 }

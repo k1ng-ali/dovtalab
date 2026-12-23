@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref } from 'vue'
 import CloseIcon from '@iconify-vue/solar/close-circle-linear'
 import type { ContextIn } from 'src/features/quizPage/types.ts'
 
@@ -12,11 +12,7 @@ const visible = ref(false)
 const open  = () => { visible.value = true }
 const close = () => { visible.value = false }
 
-// Слушаем глобальное событие из QuizPage
-const onGlobalOpen = () => open()
-
-onMounted(()  => window.addEventListener('open-context-modal', onGlobalOpen))
-onUnmounted(() => window.removeEventListener('open-context-modal', onGlobalOpen))
+defineExpose({ open })
 </script>
 
 <template>

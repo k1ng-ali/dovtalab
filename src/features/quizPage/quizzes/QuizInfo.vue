@@ -42,6 +42,10 @@ const emit = defineEmits<{
 const quizStore = useQuiz()
 const userStore = useUserStore()
 const contexts  = ref<ContextIn[]>([])
+// Текстов бывает десятки: сначала показываем первые
+const CONTEXTS_PREVIEW = 6
+const showAllContexts = ref(false)
+const visibleContexts = computed(() => showAllContexts.value ? contexts.value : contexts.value.slice(0, CONTEXTS_PREVIEW))
 const loading   = ref(false)
 const adaptiveAvailable = ref(false)
 const showSubModal = ref(false)
@@ -254,7 +258,7 @@ const quickTestOptions = computed(() => {
 
       <div class="context-list">
         <div
-            v-for="ctx in contexts"
+            v-for="ctx in visibleContexts"
             :key="ctx.id"
             class="context-card ui-card ui-option"
             :class="{ selected: selectedContext?.id === ctx.id }"
@@ -270,6 +274,11 @@ const quickTestOptions = computed(() => {
           <p class="context-card__text" v-if="ctx.text">{{ ctx.text }}</p>
         </div>
       </div>
+
+      <button
+          v-if="visibleContexts.length < contexts.length"
+          type="button" class="ui-btn ui-btn--ghost ui-btn--block" @click="showAllContexts = true"
+      >{{ $t('quizInfo.showAllContexts', { n: contexts.length }) }}</button>
     </section>
 
     <!-- Скелетон загрузки контекстов -->

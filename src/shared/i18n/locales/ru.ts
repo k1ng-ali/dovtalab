@@ -208,6 +208,7 @@ export default {
     questionCount: 'Количество вопросов:',
     contexts: 'Контексты',
     contextsHint: 'Выберите контекст, чтобы пройти только связанные вопросы',
+    showAllContexts: 'Показать все тексты ({n})',
   },
 
   // ── Questions ──

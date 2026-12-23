@@ -2,7 +2,6 @@
 import {onBeforeUnmount, onMounted, onUnmounted, watch} from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BsArrowLeft from '@iconify-vue/solar/alt-arrow-left-linear'
-import MdOutlinedMenuBook from '@iconify-vue/solar/notebook-linear'
 import Quizzes  from "@/features/quizPage/quizzes/Quizzes.vue"
 import QuizInfo from "@/features/quizPage/quizzes/QuizInfo.vue"
 import QuizRunner from "@/features/quizPage/quiz/QuizRunner.vue"
@@ -70,19 +69,8 @@ watch(
         })
         headerStore.hideActions()
 
-        const hasContext = flow.selectedContext.value !== null
-        if (hasContext) {
-          headerStore.setRightAction({
-            icon: MdOutlinedMenuBook,
-            label: t('quiz.context'),
-            onClick: () => {
-              // событие открытия модалки — слушает QuizRunner
-              window.dispatchEvent(new Event("open-context-modal"))
-            },
-          })
-        } else {
-          headerStore.setRightAction(null)
-        }
+        // Кнопку «Контекст» ставит QuizRunner: текст меняется от вопроса к вопросу
+        headerStore.setRightAction(null)
 
         // Навигатор в режиме quiz управляется из QuizRunner через updateAction
         navStore.showActions([
