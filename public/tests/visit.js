@@ -17,7 +17,9 @@
 
     var script = document.currentScript
     var root = document.documentElement
-    if (navigator.webdriver || /bot|crawl|spider|slurp|preview|lighthouse|headless/i.test(navigator.userAgent)) return
+    // «compatible;» и «google» — роботы без слова bot (GoogleOther); тот же список в web_analytics_service.py
+    var BOT = /bot|crawl|spider|slurp|preview|lighthouse|headless|compatible;|google|externalhit/i
+    if (navigator.webdriver || BOT.test(navigator.userAgent)) return
     // Главная для вошедшего или Telegram — это приложение, а не страница сайта (класс ставит homeShell)
     if (root.classList.contains('home-off')) return
 
