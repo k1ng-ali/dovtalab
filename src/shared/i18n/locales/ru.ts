@@ -159,6 +159,7 @@ export default {
     invalidCode: 'Неверный код доступа',
     agreePrefix: 'Продолжая, вы соглашаетесь с',
     policyLink: 'Политикой конфиденциальности',
+    catalogLink: 'Все тесты с ответами',
     signedIn: 'Вы вошли!',
     cancelled: 'Авторизация отменена',
     authError: 'Ошибка авторизации',

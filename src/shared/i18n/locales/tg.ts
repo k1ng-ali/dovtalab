@@ -159,6 +159,7 @@ export default {
     invalidCode: 'Рамзи дастрасӣ нодуруст аст',
     agreePrefix: 'Идома дода, шумо розӣ мешавед бо',
     policyLink: 'Сиёсати махфият',
+    catalogLink: 'Ҳамаи тестҳо бо ҷавобҳо',
     signedIn: 'Шумо ворид шудед!',
     cancelled: 'Воридшавӣ бекор карда шуд',
     authError: 'Хатои воридшавӣ',

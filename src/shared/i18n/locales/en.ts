@@ -159,6 +159,7 @@ export default {
     invalidCode: 'Invalid access code',
     agreePrefix: 'By continuing, you agree to the',
     policyLink: 'Privacy Policy',
+    catalogLink: 'All tests with answers',
     signedIn: 'Signed in!',
     cancelled: 'Sign-in cancelled',
     authError: 'Authorization error',

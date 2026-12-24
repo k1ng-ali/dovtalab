@@ -38,6 +38,8 @@ const { isTelegramEnv } = useTelegramEnv()
 const canUseGuest = computed(() => !props.prompt && !isTelegramEnv)
 // Google — в браузере и приложении; во встроенном браузере Telegram Google вход блокирует
 const canUseGoogle = isGoogleAuthEnabled && !isTelegramEnv
+// Каталог /tests/ — статические страницы сайта: в приложении их нет, в Mini App вход автоматический
+const showCatalogLink = !props.prompt && !isTelegramEnv && !Capacitor.isNativePlatform()
 const isGuestStarting = ref(false)
 
 const continueAsGuest = async () => {
@@ -225,6 +227,9 @@ onMounted(async () =>{
       </Transition>
     </div>
 
+    <p v-if="showCatalogLink" class="auth__policy auth__catalog">
+      <a href="/tests/">{{ $t('auth.catalogLink') }}</a>
+    </p>
     <p class="auth__policy">
       {{ $t('auth.agreePrefix') }}
       <router-link to="/privacy">{{ $t('auth.policyLink') }}</router-link>
@@ -278,6 +283,8 @@ onMounted(async () =>{
     gap: 24px;
     padding: 16px 0;
   }
+
+  &__catalog { margin-bottom: 8px; }
 
   &__policy {
     position: relative;

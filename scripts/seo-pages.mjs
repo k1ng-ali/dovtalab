@@ -9,7 +9,10 @@
  *                                        (одна на вопрос: повторы между тестами склеиваются, см. markDuplicates)
  *   dist/quiz/<КОД>.html               — та же SPA, но с title/OG теста: ссылка отвечает 200
  *                                        и даёт превью в Telegram; canonical → /tests/<код>/
+ *   dist/index.html                    — в #app главной добавляются текст и ссылки на тесты (Vue их заменяет при запуске)
  *   dist/sitemap.xml, dist/robots.txt
+ *   dist/seo-state.json                — отпечатки содержимого и даты изменений: по ним следующая сборка
+ *                                        ставит lastmod (см. resolveDates)
  *
  * Данные — публичный API бэкенда (GET /public/quizzes, /public/quizzes/{hash}, /public/quizzes/{hash}/questions).
  * API недоступен — сборка не падает: пишутся только robots.txt и sitemap без тестов.
@@ -17,6 +20,7 @@
  *   SEO_API_URL  (по умолчанию https://api.dovtalab.app/api/v1)
  *   SITE_URL     (по умолчанию https://dovtalab.app)
  */
+import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -123,12 +127,13 @@ async function fetchDetails(quizzes) {
     })
 }
 
-/** Все опубликованные вопросы теста с ответами; API без этого метода или ошибка — пустой список. */
-async function fetchQuestions(q) {
+/** Все опубликованные вопросы теста с ответами; ошибка — пустой список, а тест попадает в failed. */
+async function fetchQuestions(q, failed) {
     try {
         return await getJson(`${API}/public/quizzes/${encodeURIComponent(q.hash_code)}/questions`)
     } catch (e) {
         console.warn(`[seo] ${q.hash_code}: вопросы не получены (${e.message}) — без страниц вопросов`)
+        failed.add(q.hash_code)
         return []
     }
 }
@@ -216,6 +221,71 @@ function answerText(item) {
     if (item.pairs?.length) return item.pairs.map((p) => `${p.left} — ${p.right}`).join('; ')
     return (item.answers ?? []).join(' / ')
 }
+
+// ─── Даты изменений ───────────────────────────────────────────────────────────
+// Сайт пересобирается каждый день, но lastmod должен меняться только вместе с содержимым: постоянно
+// «сегодняшним» датам Google перестаёт верить. Дат изменения вопросов в API нет, поэтому сравниваем
+// отпечаток содержимого с тем, что опубликовано сейчас (SITE/seo-state.json).
+
+const STATE_FILE = 'seo-state.json'
+const fingerprint = (data) => createHash('sha256').update(JSON.stringify(data)).digest('base64url').slice(0, 10)
+
+/** Прошлое состояние: { путь: [отпечаток, дата] }; null — его ещё нет или оно не загрузилось. */
+async function fetchState() {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+            const res = await fetch(`${SITE}/${STATE_FILE}`, { signal: AbortSignal.timeout(20000) })
+            if (res.status === 404) return null
+            if (!res.ok) throw new Error(String(res.status))
+            return (await res.json()).pages ?? null
+        } catch (e) {
+            console.warn(`[seo] ${STATE_FILE}: ${e.message} (попытка ${attempt} из 3)`)
+        }
+    }
+    return null
+}
+
+/** Отпечатки страниц. Прохождения и порядок тестов меняются ежедневно — на дату они не влияют. */
+export function pageFingerprints(quizzes, questionsByQuiz) {
+    const newest = quizzes.map((q) => q.created_at ?? '').sort().at(-1)
+    const list = fingerprint(quizzes.map((q) => [q.hash_code, q.title, q.description, q.questions_count]).sort((a, b) => (a[0] < b[0] ? -1 : 1)))
+    const pages = [
+        { path: '/', hash: list, created: newest },
+        { path: '/tests/', hash: list, created: newest },
+    ]
+    for (const q of quizzes) {
+        const items = (questionsByQuiz.get(q.hash_code) ?? []).map((x) => [x.id, fingerprint([
+            x.type, x.text, x.image_url, x.context_title, x.context_text, x.context_image_url, x.options, x.pairs, x.answers,
+        ]), x.home])
+        const base = `/tests/${slugOf(q.hash_code)}/`
+        pages.push({ path: base, hash: fingerprint([q.title, q.description, items.map(([id, hash]) => [id, hash])]), created: q.created_at, quiz: q.hash_code })
+        for (const [id, hash, home] of items) {
+            if (!home) pages.push({ path: `${base}${id}/`, hash, created: q.created_at, quiz: q.hash_code })
+        }
+    }
+    return pages
+}
+
+/**
+ * Дата изменения каждой страницы: содержимое то же — прежняя дата, изменилось или страница новая — сегодня.
+ * Прошлого состояния нет — дата создания теста (единственная известная). Вопросы теста не загрузились
+ * (failed) — прежние записи сохраняются, иначе завтра все его страницы стали бы «новыми».
+ */
+export function resolveDates(pages, previous, today, failed = new Set()) {
+    const state = {}
+    for (const { path: page, hash, created, quiz } of pages) {
+        const old = previous?.[page]
+        if (failed.has(quiz)) {
+            for (const [key, value] of Object.entries(previous ?? {})) if (key.startsWith(page)) state[key] = value
+            continue
+        }
+        const date = old?.[0] === hash ? old[1] : previous ? today : created?.slice(0, 10)
+        state[page] = [hash, date ?? null]
+    }
+    return state
+}
+
+const writeState = (pages) => write(STATE_FILE, JSON.stringify({ pages }))
 
 // ─── Оформление статических страниц ───────────────────────────────────────────
 
@@ -536,6 +606,41 @@ items.forEach(function(li){li.hidden=v&&li.textContent.toLowerCase().indexOf(v)<
     })
 }
 
+// Стили лежат внутри #app и уходят вместе с блоком, когда запускается приложение
+const HOME_CSS = `
+.home{max-width:880px;margin:0 auto;padding:24px 16px;color:#0F1B2D;font:16px/1.5 Onest,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.home h1{margin:0 0 10px;font-size:28px;line-height:1.2}
+.home h2{margin:24px 0 12px;font-size:20px}
+.home p{margin:0 0 12px;color:#3E4C5E}
+.home ul{margin:0 0 20px;padding-left:20px}
+.home li{margin:0 0 6px;color:#556274}
+.home a{color:#187A6F}
+.home-off .home{display:none}
+`
+
+/**
+ * Главная без скриптов — пустой #app. Кладём в него описание и ссылки на все тесты: их видят поисковик
+ * и новый посетитель, пока грузится приложение. Не показываем тем, кто уже вошёл, в Telegram Mini App
+ * и на других адресах (из этого же файла делается 404.html).
+ */
+export function homeShell(template, quizzes) {
+    const block = `<style>${HOME_CSS}</style>
+<script>try{if(location.pathname!=='/'||location.search||/tgWebApp/.test(location.hash)||(window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData)||localStorage.getItem('access_token'))document.documentElement.classList.add('home-off')}catch(e){}</script>
+<main class="home">
+<h1>Dovtalab — подготовка к ММТ и экзаменам</h1>
+<p>Бесплатные онлайн-тесты с реальными форматами заданий, правильными ответами и разбором ошибок. Можно проходить без регистрации, прогресс сохранится после входа.</p>
+<p><a href="/tests/">Каталог тестов</a></p>
+<h2>Все тесты</h2>
+<ul>
+${quizzes.map((q) => `<li><a href="/tests/${slugOf(q.hash_code)}/">${esc(q.title.trim())}</a> — ${questionsLabel(q.questions_count)}</li>`).join('\n')}
+</ul>
+</main>`
+    // Функция, а не строка: в названии теста может встретиться «$&»
+    const html = template.replace('<div id="app"></div>', () => `<div id="app">${block}</div>`)
+    if (html === template) console.warn('[seo] в index.html нет пустого #app — ссылки на главную не добавлены')
+    return html
+}
+
 /** SPA-оболочка с мета-тегами теста — для превью ссылки /quiz/КОД (Telegram, соцсети). */
 function spaShell(template, q) {
     const title = `${clip(q.title, 60)} — тест | Dovtalab`
@@ -555,9 +660,12 @@ function spaShell(template, q) {
 }
 
 /** Адреса для sitemap: страницы сайта, тесты и все вопросы. Больше SITEMAP_LIMIT — несколько файлов и индекс. */
-async function writeSitemaps(quizzes, questionsByQuiz = new Map()) {
-    const today = new Date().toISOString().slice(0, 10)
-    const url = (loc, priority) => `  <url><loc>${esc(loc)}</loc><lastmod>${today}</lastmod><priority>${priority}</priority></url>`
+async function writeSitemaps(quizzes, questionsByQuiz = new Map(), dates = {}) {
+    // Дата неизвестна — без lastmod: Google советует не указывать его вместо выдуманного
+    const url = (loc, priority) => {
+        const date = dates[loc.slice(SITE.length)]?.[1]
+        return `  <url><loc>${esc(loc)}</loc>${date ? `<lastmod>${date}</lastmod>` : ''}<priority>${priority}</priority></url>`
+    }
     const urls = [
         url(`${SITE}/`, '1.0'), url(`${SITE}/tests/`, '0.9'), url(`${SITE}/privacy`, '0.2'),
         ...quizzes.map((q) => url(testsUrl(q), '0.8')),
@@ -581,7 +689,7 @@ ${list.join('\n')}
     }
     await write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${files.map((f) => `  <sitemap><loc>${SITE}/${f}</loc><lastmod>${today}</lastmod></sitemap>`).join('\n')}
+${files.map((f) => `  <sitemap><loc>${SITE}/${f}</loc></sitemap>`).join('\n')}
 </sitemapindex>
 `)
     return urls.length
@@ -605,12 +713,15 @@ async function main() {
     const shell = await readFile(path.join(DIST, 'index.html'), 'utf8')
     for (const page of ['privacy', 'delete-account']) await write(`${page}.html`, shell)
 
+    const previous = await fetchState()
     let quizzes = []
     try {
         quizzes = await fetchDetails(await fetchQuizzes())
     } catch (e) {
         console.warn(`[seo] API недоступен (${e.message}) — страницы тестов не сгенерированы`)
-        await writeSitemaps([])
+        await writeSitemaps([], new Map(), previous ?? {})
+        // Даты не теряем: следующая удачная сборка сравнит страницы с ними
+        if (previous) await writeState(previous)
         return
     }
 
@@ -622,7 +733,8 @@ async function main() {
 
     // Сначала все вопросы всех тестов: дубли ищутся между тестами
     const questionsByQuiz = new Map()
-    await mapLimit(quizzes, CONCURRENCY, async (q) => questionsByQuiz.set(q.hash_code, await fetchQuestions(q)))
+    const failed = new Set()
+    await mapLimit(quizzes, CONCURRENCY, async (q) => questionsByQuiz.set(q.hash_code, await fetchQuestions(q, failed)))
     const merged = markDuplicates(quizzes, questionsByQuiz)
 
     let pages = 0
@@ -639,7 +751,15 @@ async function main() {
             pages++
         }
     })
-    const total = await writeSitemaps(quizzes, questionsByQuiz)
+    // После страниц /quiz/: им нужна оболочка без текста главной
+    await write('index.html', homeShell(template, quizzes))
+
+    const today = new Date().toISOString().slice(0, 10)
+    const state = resolveDates(pageFingerprints(quizzes, questionsByQuiz), previous, today, failed)
+    await writeState(state)
+    const total = await writeSitemaps(quizzes, questionsByQuiz, state)
+    const changed = previous ? Object.values(state).filter(([, date]) => date === today).length : null
+    console.log(`[seo] даты: ${changed === null ? 'прошлого состояния нет, взяты даты создания тестов' : `новых и изменённых сегодня страниц — ${changed}`}`)
     console.log(`[seo] ${quizzes.length} тестов, ${pages} страниц вопросов (склеено дублей: ${merged}) → dist/tests, dist/quiz; sitemap: ${total} адресов`)
 }
 
