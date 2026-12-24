@@ -466,7 +466,11 @@ html:not(.js) .match select{display:none}
 @media (max-width:480px){.card{padding:18px;border-radius:20px}.btn{flex:1}}
 `
 
-function layout({ title, description, canonical, body, ld = [], noindex = false, lang = 'ru' }) {
+/** Счётчик визитов (public/tests/visit.js). page: home | catalog | quiz | question. */
+const visitTag = (page, lang, q) =>
+    `<script src="/tests/visit.js" defer data-page="${page}" data-lang="${lang}"${q ? ` data-quiz="${esc(q.hash_code)}"` : ''}></script>`
+
+function layout({ title, description, canonical, body, ld = [], noindex = false, lang = 'ru', page, quiz }) {
     const t = L[lang] ?? L.ru
     return `<!doctype html>
 <html lang="${lang}">
@@ -509,6 +513,7 @@ ${body}
   <a href="${TELEGRAM_APP}" rel="noopener">${t.telegram}</a>
 </footer>
 </div>
+${visitTag(page, lang, quiz)}
 </body>
 </html>
 `
@@ -566,6 +571,8 @@ ${related.length ? `<h2>${lang === 'tg' ? 'Тестҳои монанд' : 'По�
         canonical: testsUrl(q),
         body,
         lang,
+        page: 'quiz',
+        quiz: q,
         ld: [
             {
                 '@context': 'https://schema.org',
@@ -606,6 +613,7 @@ inp=p.querySelector('.ui input'),chk=p.querySelector('[data-check]'),show=p.quer
 var norm=function(s){return s.toLowerCase().replace(/\\s+/g,'').replace(/[\\u2212\\u2013\\u2014]/g,'-').replace(/,/g,'.').replace(/^\\+/,'')};
 var same=function(a,b){a=norm(a);b=norm(b);return a===b||(a!==''&&b!==''&&Number(a)===Number(b))};
 var done=function(r){if(p.classList.contains('done'))return;p.classList.add('done');
+document.dispatchEvent(new CustomEvent('dt:answer',{detail:r===null?'reveal':r?'right':'wrong'}));
 if(r!==null){v.textContent=r?p.dataset.right:p.dataset.wrong+(inp?' · '+p.dataset.your+': '+inp.value.trim():'');v.className='verdict '+(r?'good':'fail')}
 lis.forEach(function(l){l.firstChild.disabled=true});sel.forEach(function(x){x.disabled=true})};
 var multi=p.dataset.type==='multiple_choice';
@@ -703,6 +711,8 @@ export function questionPage(q, item, index, questions, lang) {
         canonical: questionUrl(q, item),
         body,
         lang,
+        page: 'question',
+        quiz: q,
         ld: [
             {
                 '@context': 'https://schema.org',
@@ -747,6 +757,7 @@ items.forEach(function(li){li.hidden=v&&li.textContent.toLowerCase().indexOf(v)<
         description: `Бесплатные тесты ММТ (НЦТ) онлайн: биология, химия, математика, история, языки. Тестҳои ММТ бо ҷавобҳои дуруст — ройгон ва бе бақайдгирӣ.`,
         canonical: `${SITE}/tests/`,
         body,
+        page: 'catalog',
         ld: [{
             '@context': 'https://schema.org',
             '@type': 'ItemList',
@@ -791,7 +802,8 @@ ${quizzes.map((q) => `<li><a href="/tests/${slugOf(q.hash_code)}/">${esc(q.title
     // Функция, а не строка: в названии теста может встретиться «$&»
     const html = template.replace('<div id="app"></div>', () => `<div id="app">${block}</div>`)
     if (html === template) console.warn('[seo] в index.html нет пустого #app — ссылки на главную не добавлены')
-    return html
+    // Счётчик — в head, а не в #app: его содержимое Vue заменяет при запуске
+    return html.replace('</head>', () => `${visitTag('home', 'ru')}\n</head>`)
 }
 
 /** SPA-оболочка с мета-тегами теста — для превью ссылки /quiz/КОД (Telegram, соцсети). */

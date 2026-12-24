@@ -28,7 +28,7 @@ export const CONTACT_EMAIL = 'funder@dovtalab.app'
 const ru: PolicyContent = {
     title: 'Политика конфиденциальности',
     updatedLabel: 'Редакция от',
-    updatedAt: '14 октября 2026 г.',
+    updatedAt: '25 декабря 2026 г.',
     intro: 'Dovtalab — образовательная платформа для подготовки к экзаменам: тесты, ежедневные задания, дуэли и рейтинг. Мы бережно относимся к вашим данным и собираем только то, что действительно нужно для работы приложения. Здесь простым языком описано, что именно мы собираем, зачем и как вы можете этим управлять.',
     tocTitle: 'Содержание',
     sections: [
@@ -77,7 +77,10 @@ const ru: PolicyContent = {
             id: 'device',
             icon: '📱',
             title: 'Данные на вашем устройстве',
-            paragraphs: ['Чтобы вам не приходилось входить каждый раз, Сервис хранит на устройстве токен доступа и выбранный язык (локальное хранилище), а также защищённый cookie для обновления сессии. Мы не используем рекламные и сторонние трекинговые cookie.'],
+            paragraphs: [
+                'Чтобы вам не приходилось входить каждый раз, Сервис хранит на устройстве токен доступа и выбранный язык (локальное хранилище), а также защищённый cookie для обновления сессии. Мы не используем рекламные и сторонние трекинговые cookie.',
+                'Посещения сайта мы считаем сами, без cookie: какая страница с тестом или вопросом открыта и откуда вы пришли (например, из Google), верно ли вы ответили, начали и закончили ли тест, вошли ли в аккаунт. Для этого вкладка браузера хранит случайный код визита, который действует до 30 минут без активности. Если вы пользуетесь Сервисом как гость или с аккаунтом, записи связаны с ним; после удаления аккаунта эта связь стирается. IP-адрес и текст ответа в эту статистику не попадают, третьим лицам мы её не передаём, записи храним 180 дней.',
+            ],
         },
         {
             id: 'share',
@@ -140,7 +143,7 @@ const ru: PolicyContent = {
 const en: PolicyContent = {
     title: 'Privacy Policy',
     updatedLabel: 'Last updated',
-    updatedAt: 'October 14, 2026',
+    updatedAt: 'December 25, 2026',
     intro: 'Dovtalab is an exam-preparation platform with quizzes, daily challenges, duels and leaderboards. We care about your data and collect only what the app actually needs. This page explains in plain language what we collect, why, and how you stay in control.',
     tocTitle: 'Contents',
     sections: [
@@ -189,7 +192,10 @@ const en: PolicyContent = {
             id: 'device',
             icon: '📱',
             title: 'Data on your device',
-            paragraphs: ['So you don\'t have to sign in every time, the Service stores an access token and your chosen language in local storage, plus a secure cookie used to refresh your session. We do not use advertising or third-party tracking cookies.'],
+            paragraphs: [
+                'So you don\'t have to sign in every time, the Service stores an access token and your chosen language in local storage, plus a secure cookie used to refresh your session. We do not use advertising or third-party tracking cookies.',
+                'We count site visits ourselves, without cookies: which test or question page was opened and where you came from (for example, Google), whether you answered correctly, started and finished a test, and signed in. To do this, the browser tab keeps a random visit code that expires after 30 minutes of inactivity. If you use the Service as a guest or with an account, the records are linked to it; when the account is deleted, that link is erased. Your IP address and the text of your answers are not part of these statistics, we do not share them with third parties, and we keep the records for 180 days.',
+            ],
         },
         {
             id: 'share',
@@ -252,7 +258,7 @@ const en: PolicyContent = {
 const tg: PolicyContent = {
     title: 'Сиёсати махфият',
     updatedLabel: 'Таҳрир аз',
-    updatedAt: '14 октябри 2026',
+    updatedAt: '25 декабри 2026',
     intro: 'Dovtalab — платформаи таълимӣ барои омодагӣ ба имтиҳонҳо: тестҳо, супоришҳои ҳаррӯза, дуэлҳо ва рейтинг. Мо ба маълумоти шумо бодиққат муносибат мекунем ва танҳо он чизеро ҷамъ меорем, ки барои кори барнома воқеан лозим аст. Дар ин саҳифа бо забони содда гуфта шудааст, ки мо чӣ ҷамъ меорем, барои чӣ ва чӣ тавр шумо онро идора карда метавонед.',
     tocTitle: 'Мундариҷа',
     sections: [
@@ -301,7 +307,10 @@ const tg: PolicyContent = {
             id: 'device',
             icon: '📱',
             title: 'Маълумот дар дастгоҳи шумо',
-            paragraphs: ['Барои он ки ҳар дафъа ворид нашавед, Хизматрасонӣ дар дастгоҳ токени дастрасӣ ва забони интихобшударо (анбори маҳаллӣ), инчунин cookie-и ҳифзшударо барои навсозии сессия нигоҳ медорад. Мо cookie-ҳои рекламавӣ ва пайгирии шахсони сеюмро истифода намебарем.'],
+            paragraphs: [
+                'Барои он ки ҳар дафъа ворид нашавед, Хизматрасонӣ дар дастгоҳ токени дастрасӣ ва забони интихобшударо (анбори маҳаллӣ), инчунин cookie-и ҳифзшударо барои навсозии сессия нигоҳ медорад. Мо cookie-ҳои рекламавӣ ва пайгирии шахсони сеюмро истифода намебарем.',
+                'Боздиди сайтро мо худамон, бе cookie, ҳисоб мекунем: кадом саҳифаи тест ё савол кушода шуд ва шумо аз куҷо омадед (масалан, аз Google), ҷавобатон дуруст буд ё не, тестро оғоз ва тамом кардед ё не, ба аккаунт ворид шудед ё не. Барои ин варақаи браузер рамзи тасодуфии боздидро нигоҳ медорад, ки баъди 30 дақиқаи бефаъолиятӣ қатъ мешавад. Агар шумо Хизматрасониро ҳамчун меҳмон ё бо аккаунт истифода баред, сабтҳо бо он алоқаманданд; баъди нест кардани аккаунт ин алоқа пок мешавад. Нишонии IP ва матни ҷавоб ба ин омор дохил намешаванд, мо онро ба шахсони сеюм намедиҳем ва сабтҳоро 180 рӯз нигоҳ медорем.',
+            ],
         },
         {
             id: 'share',

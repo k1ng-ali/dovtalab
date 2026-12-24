@@ -2,6 +2,7 @@ import { useAuthStore } from "@/features/auth/store.ts"
 import axios from "axios"
 import { message } from 'ant-design-vue'
 import i18n from '@/shared/i18n'
+import { currentVisitId } from '@/shared/lib/visit'
 
 const { t } = i18n.global
 
@@ -25,6 +26,9 @@ http.interceptors.request.use((config) => {
     if (auth.accessToken) {
         config.headers.Authorization = `Bearer ${auth.accessToken}`
     }
+    // Пришёл со страницы /tests/… — сервер отметит в воронке начало и конец теста и вход
+    const visitId = currentVisitId()
+    if (visitId) config.headers['X-Visit-Id'] = visitId
     return config
 })
 
