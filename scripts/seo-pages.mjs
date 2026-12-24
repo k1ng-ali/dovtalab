@@ -215,6 +215,87 @@ export function markDuplicates(quizzes, questionsByQuiz) {
     return merged
 }
 
+// ─── Заголовки и описания для выдачи ──────────────────────────────────────────
+// Title: сначала то, что ищут (предмет, экзамен, год), «Dovtalab» в конце — Google обрезает около 60 знаков.
+// Экзамен берём из названия и описания теста: в них встречаются ММТ, НЦТ, ЦВЭ и ИМД (имтиҳони марказонидаи дохилшавӣ).
+
+const EXAM = /ММТ|НЦТ|ЦВЭ|ИМД/
+
+/** «Биология (ММТ 2025)» → { subject: 'Биология', year: '2025', exam: true }. */
+export function parseQuizTitle(q) {
+    const title = String(q.title ?? '').replace(/\s+/g, ' ').trim()
+    const year = title.match(/20\d\d/)?.[0] ?? ''
+    const subject = title
+        .replace(/ММТ|НЦТ|ЦВЭ|ИМД/g, ' ').replace(/20\d\d/g, ' ').replace(/\(на русском\)/i, ' ')
+        .replace(/\(\s*\)/g, ' ').replace(/\s+/g, ' ').replace(/[\s.,:;–—-]+$/, '').trim()
+    return { subject: subject || title, year, exam: EXAM.test(`${title} ${q.description ?? ''}`) }
+}
+
+/** Короткое имя теста: «География ММТ 2026», «Химия НЦТ (ММТ) 2026». */
+function quizLabel(q, lang) {
+    const { subject, year, exam } = parseQuizTitle(q)
+    return [subject, exam && (lang === 'tg' ? 'ММТ' : 'НЦТ (ММТ)'), year].filter(Boolean).join(' ')
+}
+
+/** Начало подрезаем до лимита описания, конец сохраняем целиком; после «…» точка не нужна. */
+function withTail(lead, tail) {
+    const head = clip(lead, Math.max(40, 158 - tail.length)).replace(/[.\s]+$/, '')
+    return head ? `${head}${/[…?!]$/.test(head) ? '' : '.'} ${tail}` : tail
+}
+
+export function quizMeta(q, lang) {
+    const { subject, year, exam } = parseQuizTitle(q)
+    const label = quizLabel(q, lang)
+    const n = q.questions_count
+    if (lang === 'tg') {
+        return {
+            title: `${label}: ${n} савол бо ҷавобҳо | Dovtalab`,
+            description: exam
+                ? `${n} саволи тестии ММТ${year && ` ${year}`} аз фанни «${subject}» бо ҷавобҳои дуруст. Онлайн, ройгон ва бе бақайдгирӣ супоред ва худро ба имтиҳон омода кунед.`
+                : withTail(q.description, `${n} савол бо ҷавобҳои дуруст. Тестро онлайн, ройгон ва бе бақайдгирӣ супоред.`),
+        }
+    }
+    return {
+        title: `${label}: ${questionsLabel(n)} с ответами | Dovtalab`,
+        description: exam
+            ? `${questionsLabel(n)} НЦТ (ММТ)${year && ` ${year}`} по предмету «${subject}» на русском языке, с правильными ответами. Пройдите тест онлайн бесплатно и без регистрации.`
+            : withTail(q.description, `${questionsLabel(n)} с правильными ответами. Пройдите тест онлайн бесплатно и без регистрации.`),
+    }
+}
+
+/**
+ * Страница вопроса. Правильный ответ в описание не пишем: увидев его в выдаче, человек не переходит.
+ * Вместо него варианты без отметки — по ним вопрос тоже ищут.
+ */
+export function questionMeta(q, item, total, lang) {
+    const t = L[lang]
+    const label = quizLabel(q, lang)
+    const text = String(item.text ?? '').replace(/\s+/g, ' ').trim().replace(/[\s.:;,…]+$/, '') || `${t.question} ${item.id}`
+    // Общие формулировки («Мувофиқатро муайян намоед», «Растании сӯзанбарг») повторяются — уточняем вариантами
+    const details = (item.options?.length ? item.options.map((o) => o.text) : (item.pairs ?? []).map((p) => p.left))
+        .map((x) => clip(x, 40).replace(/[\s.;,]+$/, '')).filter(Boolean)
+    const named = details.some((x) => x.length > 2) // не «A; B; C; D»
+    // «Калимаи мувофиқро … интихоб кунед: «The paramount …»» — в заголовок берём саму фразу
+    const quote = text.length > 60 ? text.match(/^[^«»]{15,}:\s*(«[^«»]{12,}»(?: \([^()]+\))?)$/)?.[1] : null
+    let heading = quote ?? text
+    if (named && item.pairs?.length && text.length <= 75) heading = `${clip(text, 28)}: ${details.join(', ')}`
+    else if (named && text.length <= 45) heading = `${text}: ${details.join(', ')}`
+    const explained = (item.options ?? []).some((o) => o.correct && o.explanation)
+    const more = lang === 'tg'
+        ? `Ҷавоби дуруст${explained ? ' бо шарҳ' : ''} ва боз ${total - 1} саволи «${label}».`
+        : `Правильный ответ${explained ? ' с пояснением' : ''} и ещё ${questionsLabel(total - 1)} «${label}».`
+    const options = (item.options ?? []).map((o) => clip(o.text, 60).replace(/[\s.;,]+$/, '')).filter(Boolean)
+    const lead = options.length > 1
+        ? `${lang === 'tg' ? 'Вариантҳо' : 'Варианты'}: ${options.join('; ')}`
+        : named ? `${lang === 'tg' ? 'Ҷуфтҳои дурустро ёбед' : 'Найдите верные пары'}: ${details.join('; ')}`
+            : item.pairs?.length ? (lang === 'tg' ? 'Саволи мувофиқат' : 'Задание на соответствие')
+                : (lang === 'tg' ? 'Саволи кушода: ҷавобро худатон ёбед' : 'Открытый вопрос: найдите ответ сами')
+    return {
+        title: `${clip(heading, quote ? 100 : 60)} — ${t.answer} | ${label}`,
+        description: withTail(lead, more),
+    }
+}
+
 /** Текст правильного ответа одной строкой — для title/description и разметки. */
 function answerText(item) {
     if (item.options?.length) return item.options.filter((o) => o.correct).map((o) => o.text).join('; ')
@@ -417,14 +498,7 @@ const quizLang = (q, questions) =>
 function quizPage(q, related, questions) {
     const lang = quizLang(q, questions)
     const t = L[lang]
-    const description = clip(
-        lang === 'tg'
-            ? (q.description ? `${q.description}. ${qLabel(lang, q.questions_count)} бо ҷавобҳо — тестро онлайн ройгон супоред.`
-                : `Тести «${q.title}»: ${qLabel(lang, q.questions_count)} бо ҷавобҳо. Онлайн ва ройгон дар Dovtalab.`)
-            : (q.description ? `${q.description}. ${questionsLabel(q.questions_count)} с ответами — пройдите тест онлайн бесплатно.`
-                : `Тест «${q.title}»: ${questionsLabel(q.questions_count)} с ответами. Пройдите онлайн бесплатно в Dovtalab.`),
-        160,
-    )
+    const { title, description } = quizMeta(q, lang)
     // Нет страниц вопросов (API без метода) — показываем примеры формулировок, как раньше
     const samples = questions.length ? [] : (q.sample_questions ?? []).map((x) => clip(x, 300)).filter(Boolean)
     const list = questions.length ? `
@@ -453,7 +527,7 @@ ${related.length ? `<h2>${lang === 'tg' ? 'Тестҳои монанд' : 'По�
 `
     const parts = questions.length ? questions.slice(0, 5).map((x) => x.text) : samples
     return layout({
-        title: `${clip(q.title, 60)} — тест онлайн | Dovtalab`,
+        title,
         description,
         canonical: testsUrl(q),
         body,
@@ -546,8 +620,7 @@ function questionPage(q, item, index, questions, lang) {
         : [{ '@type': 'Answer', text: answer }]
 
     return layout({
-        title: `${clip(item.text, 70)} — ${t.answer} | Dovtalab`,
-        description: clip(`${t.correct}: ${answer}. ${t.fromTest} «${q.title}», ${t.question.toLowerCase()} ${n} ${t.of} ${questions.length}.`, 160),
+        ...questionMeta(q, item, questions.length, lang),
         canonical: questionUrl(q, item),
         body,
         lang,
@@ -576,8 +649,9 @@ function questionPage(q, item, index, questions, lang) {
 function catalogPage(quizzes) {
     const body = `
 <section class="card">
-  <h1>Тесты для подготовки к экзаменам</h1>
-  <p class="lead">Тесты к ММТ и школьным экзаменам с реальными форматами заданий. Проходите онлайн без регистрации — прогресс сохранится, когда войдёте через Telegram.</p>
+  <h1>Тесты ММТ онлайн с ответами</h1>
+  <p class="lead" lang="tg">Тестҳои ММТ бо ҷавобҳо — онлайн, ройгон ва бе бақайдгирӣ.</p>
+  <p class="lead">Тесты к ММТ (НЦТ) и школьным экзаменам с реальными форматами заданий. Проходите онлайн без регистрации — прогресс сохранится, когда войдёте через Telegram.</p>
   <div class="actions"><a class="btn btn--primary" href="/">Открыть приложение</a></div>
 </section>
 <h2>Все тесты · ${quizzes.length}</h2>
@@ -590,8 +664,8 @@ items.forEach(function(li){li.hidden=v&&li.textContent.toLowerCase().indexOf(v)<
 </script>
 `
     return layout({
-        title: 'Тесты онлайн для подготовки к ММТ и экзаменам | Dovtalab',
-        description: `Каталог из ${quizzes.length} бесплатных тестов: биология, химия, история, языки и другие предметы. Проходите онлайн, следите за прогрессом.`,
+        title: 'Тесты ММТ с ответами — Тестҳои ММТ бо ҷавобҳо | Dovtalab',
+        description: `Бесплатные тесты ММТ (НЦТ) онлайн: биология, химия, математика, история, языки. Тестҳои ММТ бо ҷавобҳои дуруст — ройгон ва бе бақайдгирӣ.`,
         canonical: `${SITE}/tests/`,
         body,
         ld: [{
@@ -627,7 +701,7 @@ export function homeShell(template, quizzes) {
     const block = `<style>${HOME_CSS}</style>
 <script>try{if(location.pathname!=='/'||location.search||/tgWebApp/.test(location.hash)||(window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData)||localStorage.getItem('access_token'))document.documentElement.classList.add('home-off')}catch(e){}</script>
 <main class="home">
-<h1>Dovtalab — подготовка к ММТ и экзаменам</h1>
+<h1>Тесты ММТ онлайн с ответами</h1>
 <p>Бесплатные онлайн-тесты с реальными форматами заданий, правильными ответами и разбором ошибок. Можно проходить без регистрации, прогресс сохранится после входа.</p>
 <p><a href="/tests/">Каталог тестов</a></p>
 <h2>Все тесты</h2>
