@@ -152,6 +152,7 @@ const L = {
         pairs: 'Правильные соответствия', explanation: 'Пояснение', start: 'Пройти тест',
         prev: 'Предыдущий вопрос', next: 'Следующий вопрос', allQuestions: 'Все вопросы теста',
         fromTest: 'Вопрос из теста', alsoIn: 'также встречается в', questionsTitle: 'Вопросы теста', free: 'Бесплатно', openTelegram: 'Открыть в Telegram',
+        check: 'Проверить', reveal: 'Показать ответ', right: 'Верно!', wrong: 'Неверно', yourAnswer: 'Ваш ответ', choose: 'Выберите пару',
         startNote: 'Проверьте себя: в тесте вопросы идут без подсказок, а результат и ошибки сохраняются.',
     },
     tg: {
@@ -161,6 +162,7 @@ const L = {
         pairs: 'Мувофиқатҳои дуруст', explanation: 'Шарҳ', start: 'Супоридани тест',
         prev: 'Саволи қаблӣ', next: 'Саволи навбатӣ', allQuestions: 'Ҳамаи саволҳои тест',
         fromTest: 'Савол аз тести', alsoIn: 'инчунин дар', questionsTitle: 'Саволҳои тест', free: 'Ройгон', openTelegram: 'Кушодан дар Telegram',
+        check: 'Санҷидан', reveal: 'Нишон додани ҷавоб', right: 'Дуруст!', wrong: 'Нодуруст', yourAnswer: 'Ҷавоби шумо', choose: 'Ҷуфтро интихоб кунед',
         startNote: 'Худро санҷед: дар тест саволҳо бе ишора мебошанд, натиҷа ва хатоҳо нигоҳ дошта мешаванд.',
     },
 }
@@ -372,9 +374,9 @@ const writeState = (pages) => write(STATE_FILE, JSON.stringify({ pages }))
 
 const CSS = `
 :root{--ground:#EEF3F8;--card:rgba(255,255,255,.82);--line:rgba(35,73,112,.10);--ink:#0F1B2D;--ink2:#3E4C5E;
---muted:#556274;--navy:#172E4A;--teal:#1F9E8F;--grad:linear-gradient(135deg,#234970 0%,#1F9E8F 100%)}
+--muted:#556274;--bad:#C0392B;--navy:#172E4A;--teal:#1F9E8F;--grad:linear-gradient(135deg,#234970 0%,#1F9E8F 100%)}
 @media (prefers-color-scheme:dark){:root{--ground:#0E1622;--card:rgba(25,36,52,.86);--line:rgba(255,255,255,.08);
---ink:#EEF3F8;--ink2:#C3CEDB;--muted:#93A1B3;--navy:#EEF3F8}}
+--ink:#EEF3F8;--ink2:#C3CEDB;--muted:#93A1B3;--bad:#FF8A7E;--navy:#EEF3F8}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.5 Onest,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 a{color:inherit}
@@ -423,6 +425,38 @@ background:var(--card);color:var(--ink);font:inherit}
 .opts small{display:block;margin-top:4px;font-weight:400;color:var(--muted)}
 .answer{margin:0 0 20px;padding:14px 16px;border-radius:16px;border-left:4px solid var(--teal);background:rgba(31,158,143,.08)}
 .answer b{display:block;margin-bottom:2px;font-size:13px;color:var(--teal);text-transform:uppercase;letter-spacing:.4px}
+.opts button{display:block;width:100%;min-height:48px;padding:12px 14px;border:0;border-radius:inherit;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.opts button:disabled{cursor:default}
+.js .play .opts li{padding:0}
+.play:not(.done) .opts li:hover{border-color:var(--teal)}
+.opts li.picked{border-color:var(--teal);color:var(--ink)}
+.opts li.bad,.match li.bad{border-color:var(--bad);background:rgba(200,69,59,.10);color:var(--ink)}
+.js .play .opts li.ok::before{content:none}
+.play.done .opts li.ok button::before{content:"✓ ";color:var(--teal)}
+.play.done .opts li.bad button::before{content:"✕ ";color:var(--bad)}
+.js .play:not(.done) .opts li.ok{border-color:var(--line);background:none;color:var(--ink2);font-weight:400}
+.js .play:not(.done) .opts li.ok::before{content:none}
+.js .play:not(.done) .opts li.ok.picked{border-color:var(--teal);color:var(--ink)}
+.js .play:not(.done) .reveal,.play .ui{display:none}
+.js .play .ui{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 18px}
+.js .play.done .ui,.play .after{display:none}
+.js .play.done .after{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 20px}
+.ui input{flex:1 1 160px;min-height:48px;padding:0 16px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit}
+.play button.btn{font:inherit;font-weight:700;cursor:pointer}
+.play button.btn--primary{border:0}
+.play button.btn:disabled{opacity:.45;cursor:default}
+.play :focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.verdict{margin:0 0 12px;font-weight:800;font-size:18px}
+.verdict:empty{display:none}
+.verdict.good{color:var(--teal)}
+.verdict.fail{color:var(--bad)}
+.match{margin:0 0 14px;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+.match li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:14px;border:1px solid var(--line);color:var(--ink2)}
+.match li.good{border-color:var(--teal);background:rgba(31,158,143,.10);color:var(--ink)}
+.match select{flex:none;width:72px;min-height:44px;padding:0 8px;border-radius:12px;border:1px solid var(--line);background:var(--ground);color:var(--ink);font:inherit;font-weight:700}
+html:not(.js) .match select{display:none}
+.letters{margin:0 0 18px;padding:0;list-style:none;color:var(--ink2)}
+.letters li{margin:0 0 6px}
 .pager{display:flex;justify-content:space-between;gap:12px;margin-top:20px;font-size:14px;font-weight:600}
 .pager a{text-decoration:none;color:var(--teal)}
 .qlist{margin:0;padding-left:24px;color:var(--ink2)}
@@ -561,8 +595,37 @@ const breadcrumbs = (items) => ({
 
 const EDU_TYPE = { single_choice: 'Multiple choice', multiple_choice: 'Checkbox', matching: 'Matching', input: 'Short answer' }
 
-/** Страница одного вопроса: условие, варианты с отмеченным правильным, разбор и переходы. */
-function questionPage(q, item, index, questions, lang) {
+/**
+ * Интерактив вопроса. В HTML ответ есть всегда (без скриптов страница читается как раньше), а со скриптами
+ * он скрыт до выбора. Ошибка в скрипте — снимаем класс js, и ответ снова виден.
+ */
+const PLAY_JS = `(function(){var root=document.documentElement,p=document.querySelector('.play');
+try{
+var v=p.querySelector('.verdict'),lis=[].slice.call(p.querySelectorAll('.opts li')),sel=[].slice.call(p.querySelectorAll('.match select')),
+inp=p.querySelector('.ui input'),chk=p.querySelector('[data-check]'),show=p.querySelector('[data-reveal]');
+var norm=function(s){return s.toLowerCase().replace(/\\s+/g,'').replace(/[\\u2212\\u2013\\u2014]/g,'-').replace(/,/g,'.').replace(/^\\+/,'')};
+var same=function(a,b){a=norm(a);b=norm(b);return a===b||(a!==''&&b!==''&&Number(a)===Number(b))};
+var done=function(r){if(p.classList.contains('done'))return;p.classList.add('done');
+if(r!==null){v.textContent=r?p.dataset.right:p.dataset.wrong+(inp?' · '+p.dataset.your+': '+inp.value.trim():'');v.className='verdict '+(r?'good':'fail')}
+lis.forEach(function(l){l.firstChild.disabled=true});sel.forEach(function(x){x.disabled=true})};
+var multi=p.dataset.type==='multiple_choice';
+var picked=function(l){return l.classList.contains('picked')},ok=function(l){return l.classList.contains('ok')};
+var grade=function(){lis.forEach(function(l){if(picked(l)&&!ok(l))l.classList.add('bad')});done(lis.every(function(l){return picked(l)===ok(l)}))};
+lis.forEach(function(l){var b=document.createElement('button');b.type='button';while(l.firstChild)b.appendChild(l.firstChild);l.appendChild(b);
+if(multi)b.setAttribute('aria-pressed','false');
+b.addEventListener('click',function(){if(multi){b.setAttribute('aria-pressed',String(l.classList.toggle('picked')));chk.disabled=!lis.some(picked)}else{l.classList.add('picked');grade()}})});
+var ready=function(){chk.disabled=inp?!inp.value.trim():sel.some(function(x){return !x.value})};
+if(inp){inp.addEventListener('input',ready);inp.addEventListener('keydown',function(e){if(e.key==='Enter'&&!chk.disabled)chk.click()})}
+sel.forEach(function(x){x.addEventListener('change',ready)});
+if(chk){chk.disabled=true;chk.addEventListener('click',function(){
+if(inp)return done(JSON.parse(p.dataset.answers).some(function(a){return same(a,inp.value)}));
+if(sel.length){var all=true;sel.forEach(function(x){var g=x.dataset.ok.split(' ').indexOf(x.value)>=0;all=all&&g;x.parentNode.classList.add(g?'good':'bad')});return done(all)}
+grade()})}
+show.addEventListener('click',function(){done(null)});
+}catch(e){root.classList.remove('js')}})();`
+
+/** Страница одного вопроса: условие, варианты, ответ по нажатию, разбор и переходы. */
+export function questionPage(q, item, index, questions, lang) {
     const t = L[lang]
     const n = index + 1
     // Листаем только вопросы с собственной страницей в этом тесте
@@ -581,16 +644,25 @@ function questionPage(q, item, index, questions, lang) {
     if (item.options?.length) {
         answers = `
   <ul class="opts">${item.options.map((o) => `<li${o.correct ? ' class="ok"' : ''}>${esc(o.text)}${o.explanation && !o.correct ? `<small>${esc(o.explanation)}</small>` : ''}</li>`).join('')}</ul>
-  <div class="answer"><b>${correctCount > 1 ? t.correctMany : t.correct}</b>${esc(answer)}</div>`
+  <div class="answer reveal"><b>${correctCount > 1 ? t.correctMany : t.correct}</b>${esc(answer)}</div>`
     } else if (item.pairs?.length) {
+        // Правые части по алфавиту: порядок пар в данных выдал бы ответ. Одинаковые правые части равнозначны
+        const rights = item.pairs.map((p) => p.right).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+        const letters = rights.map((_, i) => String.fromCharCode(65 + i))
+        const okLetters = (p) => letters.filter((_, i) => rights[i] === p.right).join(' ')
         answers = `
-  <div class="answer"><b>${t.pairs}</b>${item.pairs.map((p) => `${esc(p.left)} — ${esc(p.right)}`).join('<br>')}</div>`
+  <ul class="match">${item.pairs.map((p) => `<li><span>${esc(p.left)}</span><select data-ok="${okLetters(p)}" aria-label="${esc(`${t.choose}: ${clip(p.left, 80)}`)}"><option value="">?</option>${letters.map((x) => `<option>${x}</option>`).join('')}</select></li>`).join('')}</ul>
+  <ul class="letters">${rights.map((r, i) => `<li><b>${letters[i]}.</b> ${esc(r)}</li>`).join('')}</ul>
+  <div class="answer reveal"><b>${t.pairs}</b>${item.pairs.map((p) => `${esc(p.left)} — ${esc(p.right)}`).join('<br>')}</div>`
     } else {
         answers = `
-  <div class="answer"><b>${t.correct}</b>${esc(answer)}</div>`
+  <div class="answer reveal"><b>${t.correct}</b>${esc(answer)}</div>`
     }
     const explain = explanations.length ? `
-  <h2>${t.explanation}</h2>${explanations.map((o) => `<p class="lead qtext">${esc(o.explanation)}</p>`).join('')}` : ''
+  <div class="reveal"><h2>${t.explanation}</h2>${explanations.map((o) => `<p class="lead qtext">${esc(o.explanation)}</p>`).join('')}</div>` : ''
+    const isInput = !item.options?.length && !item.pairs?.length
+    const ui = `
+  <div class="ui">${isInput ? `<input type="text" inputmode="decimal" autocomplete="off" placeholder="${t.yourAnswer}" aria-label="${t.yourAnswer}">` : ''}${item.type === 'single_choice' ? '' : `<button class="btn btn--primary" type="button" data-check>${t.check}</button>`}<button class="btn btn--ghost" type="button" data-reveal>${t.reveal}</button></div>`
 
     const body = `
 <article class="card">
@@ -598,8 +670,15 @@ function questionPage(q, item, index, questions, lang) {
   ${context}${ctxImg}
   <h1 class="qtext">${esc(item.text)}</h1>
   ${img}
+  <script>document.documentElement.classList.add('js')</script>
+  <div class="play" data-type="${esc(item.type)}" data-right="${t.right}" data-wrong="${t.wrong}" data-your="${t.yourAnswer}"${isInput ? ` data-answers="${esc(JSON.stringify(item.answers ?? []))}"` : ''}>
+  <p class="verdict" role="status"></p>
   ${answers}
+  ${ui}
   ${explain}
+  <div class="after">${next ? `<a class="btn btn--primary" href="${questionPath(q, next)}">${t.next} →</a>` : `<a class="btn btn--primary" href="${esc(startUrl(q))}" rel="nofollow">${t.start}</a>`}</div>
+  </div>
+  <script>${PLAY_JS}</script>
   <p class="note">${t.question} ${n} ${t.of} ${questions.length} · ${t.fromTest} «<a href="/tests/${slugOf(q.hash_code)}/">${esc(q.title)}</a>»${item.alsoIn?.length ? `; ${t.alsoIn} ${item.alsoIn.map((o) => `«<a href="/tests/${slugOf(o.hash_code)}/">${esc(o.title)}</a>»`).join(', ')}` : ''}. ${t.startNote}</p>
   <div class="actions">
     <a class="btn btn--primary" href="${esc(startUrl(q))}" rel="nofollow">${t.start}</a>
