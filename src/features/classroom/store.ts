@@ -51,10 +51,10 @@ export const useClassroomStore = defineStore('classroom', () => {
         return data
     }
 
-    async function join(code: string) {
+    async function join(code: string, shareExamForecast: boolean) {
         isSubmitting.value = true
         try {
-            const { data } = await api.joinClassroom(code)
+            const { data } = await api.joinClassroom(code, shareExamForecast)
             preview.value = null
             await fetchAll()
             return data
@@ -66,6 +66,12 @@ export const useClassroomStore = defineStore('classroom', () => {
     async function leave(classroomId: number) {
         await api.leaveClassroom(classroomId)
         await fetchAll()
+    }
+
+    async function setForecastAccess(classroomId: number, enabled: boolean) {
+        const { data } = await api.setForecastAccess(classroomId, enabled)
+        const classroom = classrooms.value.find(c => c.id === classroomId)
+        if (classroom) classroom.share_exam_forecast = data.share_exam_forecast
     }
 
     async function fetchAssignment(id: number) {
@@ -92,6 +98,6 @@ export const useClassroomStore = defineStore('classroom', () => {
         classrooms, assignments, current, review, preview,
         isLoading, isLoaded, isSubmitting, errorMessage,
         pending, upcoming, done, hasClassrooms,
-        fetchAll, fetchPreview, join, leave, fetchAssignment, fetchReview, resetCurrent,
+        fetchAll, fetchPreview, join, leave, setForecastAccess, fetchAssignment, fetchReview, resetCurrent,
     }
 })

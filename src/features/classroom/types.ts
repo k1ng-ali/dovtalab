@@ -12,6 +12,7 @@ export interface StudentClassroom {
     teacher_avatar_url: string | null
     joined_at: string
     pending_assignments_count: number
+    share_exam_forecast?: boolean       // учитель видит прогноз ММТ
 }
 
 export interface ClassroomPreview {

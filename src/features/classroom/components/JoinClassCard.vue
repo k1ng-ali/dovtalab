@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CapIcon from '@iconify-vue/solar/square-academic-cap-linear'
 import CheckIcon from '@iconify-vue/solar/check-circle-linear'
+import ForecastAccessSwitch from './ForecastAccessSwitch.vue'
 import type { ClassroomPreview } from '../types.ts'
 
 const props = defineProps<{
@@ -14,14 +15,18 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'find', code: string): void
-  (e: 'join', code: string): void
+  (e: 'join', code: string, shareExamForecast: boolean): void
   (e: 'reset'): void
 }>()
 
 const { t } = useI18n()
 const code = ref(props.initialCode ?? '')
+const shareForecast = ref(false)
 
 watch(() => props.initialCode, (v) => { if (v) code.value = v })
+
+// Согласие даётся конкретному учителю: для другого класса начинаем с выключенного
+watch(() => props.preview?.id, () => { shareForecast.value = false })
 
 function normalized() {
   return code.value.trim().toUpperCase().replace(/^CLASS_/, '')
@@ -58,9 +63,14 @@ function onInput() {
       <span class="preview__meta">{{ t('classes.studentsCount', { n: preview.students_count }) }}</span>
       <p v-if="preview.description" class="preview__desc">{{ preview.description }}</p>
       <p v-if="preview.is_member" class="preview__member"><CheckIcon />{{ t('classes.alreadyMember') }}</p>
-      <button v-else class="ui-btn ui-btn--primary ui-btn--block preview__join" type="button" :disabled="loading" @click="emit('join', normalized())">
-        {{ t('classes.join') }}
-      </button>
+      <template v-else>
+        <ForecastAccessSwitch class="preview__access" :enabled="shareForecast" :disabled="loading"
+                              @change="shareForecast = $event" />
+        <button class="ui-btn ui-btn--primary ui-btn--block preview__join" type="button" :disabled="loading"
+                @click="emit('join', normalized(), shareForecast)">
+          {{ t('classes.join') }}
+        </button>
+      </template>
     </div>
   </div>
 </template>
@@ -117,6 +127,7 @@ function onInput() {
     color: var(--c-teal-600);
   }
 
-  &__join { margin-top: 10px; }
+  &__access { margin-top: 12px; }
+  &__join { margin-top: 12px; }
 }
 </style>

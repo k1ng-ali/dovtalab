@@ -10,6 +10,7 @@ import ArrowDown from '@iconify-vue/solar/alt-arrow-down-linear'
 import LeaveIcon from '@iconify-vue/solar/logout-2-linear'
 import { useClassroomStore } from '@/features/classroom/store.ts'
 import JoinClassCard from '@/features/classroom/components/JoinClassCard.vue'
+import ForecastAccessSwitch from '@/features/classroom/components/ForecastAccessSwitch.vue'
 import AssignmentCard from '@/features/classroom/components/AssignmentCard.vue'
 import { assignmentError } from '@/features/classroom/format.ts'
 import { useHeaderStore } from '@/shared/stores/useHeaderStore.ts'
@@ -28,6 +29,7 @@ const joinCode = ref((route.params.code as string | undefined)?.toUpperCase() ??
 const joinError = ref('')
 const isFinding = ref(false)
 const showDone = ref(false)
+const accessLoadingId = ref<number | null>(null)
 
 onMounted(async () => {
   headerStore.setTitle(t('classes.title'))
@@ -57,9 +59,9 @@ async function find(code: string) {
   }
 }
 
-async function join(code: string) {
+async function join(code: string, shareExamForecast: boolean) {
   try {
-    const c = await store.join(code)
+    const c = await store.join(code, shareExamForecast)
     headerStore.showNotification(t('classes.joined', { title: c.title }), 'success', 2500)
     if (route.params.code) router.replace('/classes')
   } catch (e) {
@@ -74,6 +76,17 @@ function resetJoin() {
 
 function open(a: StudentAssignment) {
   router.push(`/assignment/${a.id}`)
+}
+
+async function setForecastAccess(c: StudentClassroom, enabled: boolean) {
+  accessLoadingId.value = c.id
+  try {
+    await store.setForecastAccess(c.id, enabled)
+  } catch {
+    headerStore.showNotification(t('classes.forecastAccessError'), 'error', 2500)
+  } finally {
+    accessLoadingId.value = null
+  }
 }
 
 function leave(c: StudentClassroom) {
@@ -142,18 +155,22 @@ function leave(c: StudentClassroom) {
           </div>
           <div class="ui-card ui-card--list">
             <div v-for="c in classrooms" :key="c.id" class="ui-row klass">
-              <span class="klass__avatar">
-                <img v-if="c.teacher_avatar_url" :src="c.teacher_avatar_url" alt="" />
-                <CapIcon v-else />
-              </span>
-              <span class="klass__body">
-                <b class="klass__title">{{ c.title }}</b>
-                <span v-if="c.teacher_name" class="klass__meta">{{ t('classes.teacher', { name: c.teacher_name }) }}</span>
-              </span>
-              <span v-if="c.pending_assignments_count" class="klass__badge">{{ c.pending_assignments_count }}</span>
-              <button class="ui-icon-btn klass__leave" type="button" :title="t('classes.leave')" :aria-label="t('classes.leave')" @click="leave(c)">
-                <LeaveIcon />
-              </button>
+              <div class="klass__main">
+                <span class="klass__avatar">
+                  <img v-if="c.teacher_avatar_url" :src="c.teacher_avatar_url" alt="" />
+                  <CapIcon v-else />
+                </span>
+                <span class="klass__body">
+                  <b class="klass__title">{{ c.title }}</b>
+                  <span v-if="c.teacher_name" class="klass__meta">{{ t('classes.teacher', { name: c.teacher_name }) }}</span>
+                </span>
+                <span v-if="c.pending_assignments_count" class="klass__badge">{{ c.pending_assignments_count }}</span>
+                <button class="ui-icon-btn klass__leave" type="button" :title="t('classes.leave')" :aria-label="t('classes.leave')" @click="leave(c)">
+                  <LeaveIcon />
+                </button>
+              </div>
+              <ForecastAccessSwitch :enabled="!!c.share_exam_forecast" :disabled="accessLoadingId === c.id"
+                                    @change="setForecastAccess(c, $event)" />
             </div>
           </div>
         </section>
@@ -222,6 +239,11 @@ function leave(c: StudentClassroom) {
 }
 
 .klass {
+  flex-direction: column;
+  align-items: stretch;
+
+  &__main { display: flex; align-items: center; gap: 12px; }
+
   &__avatar {
     display: flex;
     align-items: center;

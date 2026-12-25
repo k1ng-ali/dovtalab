@@ -9,7 +9,11 @@ export const myClassrooms = () => http.get<StudentClassroom[]>('/classrooms/my')
 export const previewClassroom = (code: string) =>
     http.get<ClassroomPreview>(`/classrooms/preview/${encodeURIComponent(code)}`)
 
-export const joinClassroom = (code: string) => http.post<StudentClassroom>('/classrooms/join', { code })
+export const joinClassroom = (code: string, shareExamForecast: boolean) =>
+    http.post<StudentClassroom>('/classrooms/join', { code, share_exam_forecast: shareExamForecast })
+
+export const setForecastAccess = (classroomId: number, enabled: boolean) =>
+    http.put<{ share_exam_forecast: boolean }>(`/classrooms/${classroomId}/exam-forecast-access`, { enabled })
 
 export const leaveClassroom = (classroomId: number) => http.post(`/classrooms/${classroomId}/leave`)
 

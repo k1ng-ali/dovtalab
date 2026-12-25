@@ -90,6 +90,7 @@ const ru: PolicyContent = {
             items: [
                 'Telegram — для входа и работы мини-приложения и бота;',
                 'хостинг-провайдерами, на серверах которых работает Сервис;',
+                'учителем класса, в который вы вступили, — ваше имя и результаты его заданий, а прогноз ММТ (направления, примерный балл, точность по предметам) — только если вы сами это разрешили; отключить можно в любой момент;',
                 'Google Play — при установке приложения на Android (по правилам Google);',
                 'государственными органами — только в случаях, прямо предусмотренных законом.',
             ],
@@ -205,6 +206,7 @@ const en: PolicyContent = {
             items: [
                 'Telegram — for sign-in and for the Mini App and bot to work;',
                 'hosting providers whose servers run the Service;',
+                'the teacher of a class you have joined — your name and the results of their assignments, and your MMT forecast (directions, estimated score, accuracy by subject) only if you have allowed it yourself; you can turn this off at any time;',
                 'Google Play — when you install the Android app (under Google\'s terms);',
                 'public authorities — only where strictly required by law.',
             ],
@@ -320,6 +322,7 @@ const tg: PolicyContent = {
             items: [
                 'Telegram — барои воридшавӣ ва кори мини-барнома ва бот;',
                 'провайдерҳои хостинг, ки Хизматрасонӣ дар серверҳои онҳо кор мекунад;',
+                'муаллими синфе, ки ба он пайвастаед, — ном ва натиҷаҳои супоришҳои ӯ, пешгӯии ММТ (ихтисосҳо, балли тахминӣ, дақиқӣ аз рӯи фанҳо) бошад — танҳо агар худатон иҷозат дода бошед; ҳар вақт хомӯш кардан мумкин аст;',
                 'Google Play — ҳангоми насби барнома дар Android (мувофиқи қоидаҳои Google);',
                 'мақомоти давлатӣ — танҳо дар ҳолатҳое, ки қонун мустақиман пешбинӣ кардааст.',
             ],
