@@ -442,7 +442,8 @@ onMounted(async () =>{
     border-radius: var(--r-pill);
     background: var(--glass-bg);
     border: var(--glass-border);
-    backdrop-filter: blur(16px);
+    position: relative;
+    isolation: isolate;
     box-shadow: 0 2px 10px rgba(35, 73, 112, 0.06);
     font-size: 13px;
     font-weight: 600;
@@ -459,8 +460,8 @@ onMounted(async () =>{
   gap: 12px;
   padding: 22px 20px;
   background: var(--glass-bg);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  position: relative;
+  isolation: isolate;
   border: var(--glass-border);
   border-radius: var(--r-xl);
   box-shadow: var(--shadow-card);

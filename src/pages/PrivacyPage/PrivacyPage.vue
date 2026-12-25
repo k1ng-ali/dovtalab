@@ -330,8 +330,8 @@ onBeforeUnmount(() => {
 /* ── Glass card (общая база) ─────────────────── */
 %glass {
   background: var(--glass-bg);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  position: relative;
+  isolation: isolate;
   border: var(--glass-border);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-card);

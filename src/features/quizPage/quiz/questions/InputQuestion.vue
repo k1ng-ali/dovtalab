@@ -91,8 +91,8 @@ const correctValue = computed(() => {
   font-family: inherit;
   color: var(--c-navy-900);
   background: var(--glass-bg-strong);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  position: relative;
+  isolation: isolate;
   border: none;
   border-radius: var(--r-md);
   outline: none;

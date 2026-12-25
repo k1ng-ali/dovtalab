@@ -179,8 +179,8 @@ const pairNumberForRight = (rightId: number): number | null => {
   box-sizing: border-box;
   border-radius: var(--r-md);
   background: var(--glass-bg);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  position: relative;
+  isolation: isolate;
   border: var(--glass-border);
   box-shadow: var(--shadow-card);
   font-size: 14px;

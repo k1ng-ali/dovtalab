@@ -37,7 +37,8 @@ const current = computed<AppLocale>(() => (locale.value as AppLocale) ?? getLoca
   gap: 2px;
   padding: 3px;
   background: rgba(255, 255, 255, 0.5);
-  backdrop-filter: blur(24px);
+  position: relative;
+  isolation: isolate;
   border: var(--glass-border);
   border-radius: var(--r-pill);
   box-shadow: 0 2px 10px rgba(35, 73, 112, 0.08);

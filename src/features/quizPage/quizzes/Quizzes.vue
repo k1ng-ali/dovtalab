@@ -268,7 +268,7 @@ onUnmounted(() => {
   & > * { scroll-snap-align: start; }
 }
 
-/* ── Поиск: стеклянная пилюля, прилипает под шапкой ─────────── */
+/* ── Поиск: пилюля, прилипает под шапкой ─────────── */
 .search-section {
   position: sticky;
   top: calc(var(--sat) + 76px);
@@ -285,9 +285,9 @@ onUnmounted(() => {
   padding: 0 8px 0 18px;
   box-sizing: border-box;
   border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.72);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  background: rgba(255, 255, 255, 0.94);   /* проходит над карточками, без размытия — почти непрозрачная */
+  position: relative;
+  isolation: isolate;
   border: var(--glass-border);
   box-shadow: var(--shadow-card);
   transition: box-shadow 0.2s ease;

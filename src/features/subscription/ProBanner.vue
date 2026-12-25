@@ -50,8 +50,8 @@ const showModal = ref(false)
   padding: 14px 18px;
   border-radius: var(--r-lg);
   background: var(--glass-bg);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  position: relative;
+  isolation: isolate;
   border: var(--glass-border);
   box-shadow: var(--shadow-card);
 }

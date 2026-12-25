@@ -1,13 +1,30 @@
 import path from "path";
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import visualizer from "rollup-plugin-visualizer";
 import Components from 'unplugin-vue-components/vite'
 import { AntDesignVueResolver } from 'unplugin-vue-components/resolvers'
 
+// Скрипт Telegram нужен только сайту и Mini App. В Android-приложении он блокирует первый кадр,
+// пока не ответит telegram.org, поэтому из сборки --mode android его убираем.
+function withoutTelegramScript(): Plugin {
+  const script = /[ \t]*<script src="https:\/\/telegram\.org\/js\/telegram-web-app\.js[^"]*"><\/script>\r?\n?/
+  return {
+    name: 'without-telegram-script',
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html) {
+        if (!script.test(html)) throw new Error('index.html: не найден скрипт telegram-web-app.js')
+        return html.replace(script, '')
+      },
+    },
+  }
+}
+
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [vue(),
+    mode === 'android' && withoutTelegramScript(),
     visualizer({
       open: true,   // автоматически откроет отчет в браузере
       gzipSize: true,
@@ -40,4 +57,4 @@ export default defineConfig({
         "https://t.me/"
     ]
   },
-})
+}))
