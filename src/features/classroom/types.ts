@@ -25,6 +25,7 @@ export interface ClassroomPreview {
 
 export interface StudentAssignment {
     id: number
+    kind?: 'regular' | 'remedial'       // remedial — отработка: у каждого свои вопросы
     classroom_id: number
     classroom_title: string
     teacher_name: string | null

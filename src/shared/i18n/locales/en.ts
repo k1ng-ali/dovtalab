@@ -482,6 +482,8 @@ export default {
     viewResult: 'View review',
     instruction: 'Teacher\'s instructions',
     rules: 'Rules',
+    remedial: 'Mistake practice',
+    ruleRemedial: 'Mistake practice: your mistakes and new questions on the same topic',
     ruleExam: 'Test: random order, one answer per question',
     rulePractice: 'Practice: questions in order, one answer each',
     ruleTimer: '{n} min timer — the work is submitted automatically when time runs out',

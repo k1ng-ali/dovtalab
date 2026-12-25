@@ -54,6 +54,7 @@ const rules = computed(() => {
   const a = assignment.value
   if (!a) return []
   const list = [a.mode === 'exam' ? t('classes.ruleExam') : t('classes.rulePractice')]
+  if (a.kind === 'remedial') list.unshift(t('classes.ruleRemedial'))
   if (a.time_limit_min) list.push(t('classes.ruleTimer', { n: a.time_limit_min }))
   const answers: Record<string, string> = {
     immediately: t('classes.ruleImmediate'),

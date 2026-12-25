@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import TaskIcon from '@iconify-vue/solar/document-text-linear'
 import DoneIcon from '@iconify-vue/solar/check-circle-linear'
+import RemedialIcon from '@iconify-vue/solar/refresh-circle-linear'
 import MissedIcon from '@iconify-vue/solar/danger-triangle-linear'
 import TimerIcon from '@iconify-vue/solar/stopwatch-linear'
 import { dueLeft, formatDateTime, isUrgent, questionsCount } from '../format.ts'
@@ -21,6 +22,9 @@ const { t } = useI18n()
 
 const a = computed(() => props.assignment)
 const isDone = computed(() => a.value.student_status === 'completed' || a.value.student_status === 'late')
+const isRemedial = computed(() => a.value.kind === 'remedial')
+// Название по умолчанию бэкенд начинает с этих слов: они уходят в метку, иначе тема не помещается
+const title = computed(() => isRemedial.value ? a.value.title.replace(/^Работа над ошибками: /, '') : a.value.title)
 const opensLater = computed(() => !!a.value.starts_at && new Date(a.value.starts_at) > new Date())
 
 const scoreClass = computed(() => {
@@ -36,12 +40,13 @@ const scoreClass = computed(() => {
     <span class="card__icon" :class="{ 'card__icon--done': isDone, 'card__icon--missed': a.student_status === 'missed' }">
       <DoneIcon v-if="isDone" />
       <MissedIcon v-else-if="a.student_status === 'missed'" />
+      <RemedialIcon v-else-if="isRemedial" />
       <TaskIcon v-else />
     </span>
 
     <span class="card__body">
-      <span class="card__class">{{ a.classroom_title }}</span>
-      <b class="card__title">{{ a.title }}</b>
+      <span class="card__class">{{ a.classroom_title }}<template v-if="isRemedial"> · {{ t('classes.remedial') }}</template></span>
+      <b class="card__title">{{ title }}</b>
       <span class="card__meta">
         {{ t('classes.questions', { n: questionsCount(a) }) }}
         <template v-if="a.time_limit_min"> · <TimerIcon class="card__meta-icon" /> {{ t('classes.minutes', { n: a.time_limit_min }) }}</template>
